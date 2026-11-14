@@ -1,0 +1,14 @@
+import { cn } from "@/shared/lib/cn";
+
+export function Skeleton({ className }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "animate-pulse rounded-[var(--radius-sm)] bg-[var(--bg-surface-muted)]",
+        className,
+      )}
+    />
+  );
+}
+

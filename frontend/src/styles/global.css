@@ -1,0 +1,87 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    transition:
+      background-color var(--duration-normal) var(--ease-standard),
+      color var(--duration-normal) var(--ease-standard);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* ============================================================================
+   PULSE URGENCY ANIMATIONS
+   Communicate temporal state without aggressive flashing.
+   ============================================================================ */
+
+@keyframes pulse-today-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 0 var(--state-today-glow);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+    transform: scale(1.015);
+  }
+}
+
+@keyframes pulse-overdue-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 0 var(--state-overdue-glow);
+    transform: scale(1);
+  }
+  45% {
+    box-shadow: 0 0 0 7px transparent;
+    transform: scale(1.025);
+  }
+}
+
+.pulse-animate-today {
+  animation: pulse-today-ring 2.6s var(--ease-standard) infinite;
+}
+
+.pulse-animate-overdue {
+  animation: pulse-overdue-ring 1.35s var(--ease-standard) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-animate-today,
+  .pulse-animate-overdue {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+

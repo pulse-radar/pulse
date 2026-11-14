@@ -1,0 +1,184 @@
+/* ============================================================================
+   PULSE DESIGN SYSTEM — CENTRALIZED TOKENS
+   Every visual value in PULSE derives from these semantic tokens.
+   ============================================================================ */
+
+:root {
+  /* Typography */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;  /* 4px */
+  --space-2: 0.5rem;   /* 8px */
+  --space-3: 0.75rem;  /* 12px */
+  --space-4: 1rem;     /* 16px */
+  --space-5: 1.25rem;  /* 20px */
+  --space-6: 1.5rem;   /* 24px */
+  --space-8: 2rem;     /* 32px */
+  --space-10: 2.5rem;  /* 40px */
+  --space-12: 3rem;    /* 48px */
+
+  /* Border Radius */
+  --radius-xs: 0.375rem; /* 6px */
+  --radius-sm: 0.5rem;   /* 8px */
+  --radius-md: 0.75rem;  /* 12px */
+  --radius-lg: 1rem;     /* 16px */
+  --radius-xl: 1.25rem;  /* 20px */
+  --radius-full: 9999px;
+
+  /* Z-Index Scale */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-drawer: 40;
+  --z-modal: 60;
+  --z-palette: 80;
+  --z-toast: 100;
+
+  /* Motion & Transitions */
+  --duration-fast: 140ms;
+  --duration-normal: 220ms;
+  --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Breakpoint Reference Tokens */
+  --bp-mobile-sm: 360px;
+  --bp-mobile-md: 390px;
+  --bp-mobile-lg: 430px;
+  --bp-tablet: 768px;
+  --bp-laptop: 1024px;
+  --bp-desktop: 1280px;
+  --bp-wide: 1440px;
+  --bp-ultrawide: 1920px;
+}
+
+/* ============================================================================
+   LIGHT THEME (Crisp, high-contrast operational clarity)
+   ============================================================================ */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #ffffff;
+  --bg-surface-muted: #eef0f4;
+  --bg-surface-hover: #f1f3f7;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+
+  --border-subtle: #e2e8f0;
+  --border-default: #cbd5e1;
+  --border-strong: #94a3b8;
+
+  /* Brand Accent (Operational Pulse Indigo/Violet) */
+  --accent-primary: #4f46e5;
+  --accent-primary-hover: #4338ca;
+  --accent-primary-subtle: rgba(79, 70, 229, 0.1);
+  --accent-ring: rgba(79, 70, 229, 0.35);
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.12);
+
+  /* Semantic Deadline States */
+  --state-normal-fg: #047857;
+  --state-normal-bg: #ecfdf5;
+  --state-normal-border: #a7f3d0;
+
+  --state-attention-fg: #a16207;
+  --state-attention-bg: #fefce8;
+  --state-attention-border: #fde047;
+
+  --state-upcoming-fg: #b45309;
+  --state-upcoming-bg: #fffbeb;
+  --state-upcoming-border: #fcd34d;
+
+  --state-tomorrow-fg: #c2410c;
+  --state-tomorrow-bg: #fff7ed;
+  --state-tomorrow-border: #fdba74;
+
+  --state-today-fg: #dc2626;
+  --state-today-bg: #fef2f2;
+  --state-today-border: #fca5a5;
+  --state-today-glow: rgba(220, 38, 38, 0.28);
+
+  --state-overdue-fg: #991b1b;
+  --state-overdue-bg: #fee2e2;
+  --state-overdue-border: #f87171;
+  --state-overdue-glow: rgba(185, 28, 28, 0.42);
+
+  --state-completed-fg: #15803d;
+  --state-completed-bg: #f0fdf4;
+  --state-completed-border: #86efac;
+}
+
+/* ============================================================================
+   DARK THEME (Deep obsidian surfaces, calibrated contrast, subtle glow)
+   ============================================================================ */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #090b10;
+  --bg-surface: #11151d;
+  --bg-surface-elevated: #171c26;
+  --bg-surface-muted: #1b212d;
+  --bg-surface-hover: #202736;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-inverse: #090b10;
+
+  --border-subtle: rgba(148, 163, 184, 0.12);
+  --border-default: rgba(148, 163, 184, 0.2);
+  --border-strong: rgba(148, 163, 184, 0.35);
+
+  --accent-primary: #6366f1;
+  --accent-primary-hover: #818cf8;
+  --accent-primary-subtle: rgba(99, 102, 241, 0.16);
+  --accent-ring: rgba(129, 140, 248, 0.45);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.7);
+
+  /* Semantic Deadline States (Dark calibrated) */
+  --state-normal-fg: #34d399;
+  --state-normal-bg: rgba(16, 185, 129, 0.12);
+  --state-normal-border: rgba(52, 211, 153, 0.28);
+
+  --state-attention-fg: #facc15;
+  --state-attention-bg: rgba(234, 179, 8, 0.12);
+  --state-attention-border: rgba(250, 204, 21, 0.28);
+
+  --state-upcoming-fg: #fbbf24;
+  --state-upcoming-bg: rgba(245, 158, 11, 0.14);
+  --state-upcoming-border: rgba(251, 191, 36, 0.3);
+
+  --state-tomorrow-fg: #fb923c;
+  --state-tomorrow-bg: rgba(249, 115, 22, 0.15);
+  --state-tomorrow-border: rgba(251, 146, 60, 0.32);
+
+  --state-today-fg: #f87171;
+  --state-today-bg: rgba(239, 68, 68, 0.16);
+  --state-today-border: rgba(248, 113, 113, 0.38);
+  --state-today-glow: rgba(248, 113, 113, 0.35);
+
+  --state-overdue-fg: #fca5a5;
+  --state-overdue-bg: rgba(220, 38, 38, 0.24);
+  --state-overdue-border: rgba(248, 113, 113, 0.55);
+  --state-overdue-glow: rgba(239, 68, 68, 0.55);
+
+  --state-completed-fg: #4ade80;
+  --state-completed-bg: rgba(34, 197, 94, 0.12);
+  --state-completed-border: rgba(74, 222, 128, 0.28);
+}
+
