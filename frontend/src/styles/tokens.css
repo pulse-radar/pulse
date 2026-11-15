@@ -4,6 +4,20 @@
    ============================================================================ */
 
 :root {
+  /* Official Brand Tokens (pulse-brand) */
+  --pulse-blue: #2563EB;
+  --pulse-indigo: #6366F1;
+  --pulse-purple: #8B5CF6;
+  --pulse-cyan: #06B6D4;
+  --pulse-green: #22C55E;
+  --pulse-bg: #080E14;
+  --pulse-surface: #0F1720;
+  --pulse-surface-2: #17212D;
+  --pulse-border: #273444;
+  --pulse-text: #F1F5F9;
+  --pulse-muted: #94A3B8;
+  --pulse-glow: 0 0 28px rgba(37, 99, 235, 0.28);
+
   /* Typography */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -133,32 +147,32 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-canvas: #06080f;
-  --bg-surface: #0d1220;
-  --bg-surface-elevated: #121a2c;
-  --bg-surface-muted: #151d31;
-  --bg-surface-hover: #1a2440;
+  --bg-canvas: #080e14;
+  --bg-surface: #0f1720;
+  --bg-surface-elevated: #17212d;
+  --bg-surface-muted: #131c27;
+  --bg-surface-hover: #1d2939;
 
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
-  --text-inverse: #090b10;
+  --text-inverse: #080e14;
 
-  --border-subtle: rgba(129, 140, 248, 0.12);
-  --border-default: rgba(148, 163, 184, 0.2);
-  --border-strong: rgba(148, 163, 184, 0.35);
+  --border-subtle: rgba(39, 52, 68, 0.72);
+  --border-default: #273444;
+  --border-strong: #3b4c63;
 
-  --accent-primary: #6366f1;
-  --accent-primary-hover: #818cf8;
-  --accent-primary-subtle: rgba(99, 102, 241, 0.16);
-  --accent-ring: rgba(129, 140, 248, 0.45);
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #3b82f6;
+  --accent-primary-subtle: rgba(37, 99, 235, 0.16);
+  --accent-ring: rgba(6, 182, 212, 0.42);
 
-  --accent-gradient: linear-gradient(135deg, #6366f1 0%, #7c3aed 50%, #06b6d4 120%);
-  --accent-glow: 0 12px 36px -10px rgba(99, 102, 241, 0.75);
-  --ambient-1: rgba(99, 102, 241, 0.16);
-  --ambient-2: rgba(34, 211, 238, 0.08);
-  --surface-glass: color-mix(in srgb, #0d1220 78%, transparent);
-  --card-border-glow: rgba(129, 140, 248, 0.28);
+  --accent-gradient: linear-gradient(135deg, #2563eb 0%, #8b5cf6 55%, #06b6d4 100%);
+  --accent-glow: 0 0 28px rgba(37, 99, 235, 0.28);
+  --ambient-1: rgba(37, 99, 235, 0.14);
+  --ambient-2: rgba(6, 182, 212, 0.09);
+  --surface-glass: color-mix(in srgb, #0f1720 80%, transparent);
+  --card-border-glow: rgba(37, 99, 235, 0.32);
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
