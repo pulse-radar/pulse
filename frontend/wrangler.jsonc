@@ -12,7 +12,7 @@
   },
   "vars": {
     // Render API base URL (no trailing slash).
-    "PULSE_API_ORIGIN": "https://pulse-api.onrender.com"
+    "PULSE_API_ORIGIN": "https://pulse-api-l5s7.onrender.com"
   },
   "observability": { "enabled": true }
 }

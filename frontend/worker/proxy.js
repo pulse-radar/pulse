@@ -7,7 +7,7 @@
  *
  * PULSE_API_ORIGIN comes from wrangler.jsonc (Worker) or the Pages variables.
  */
-const DEFAULT_ORIGIN = "https://pulse-api.onrender.com";
+const DEFAULT_ORIGIN = "https://pulse-api-l5s7.onrender.com";
 
 // Hop-by-hop / platform headers that must not be forwarded upstream.
 const STRIP_REQUEST_HEADERS = ["host", "cf-connecting-ip", "cf-ipcountry", "cf-ray", "cf-visitor", "x-forwarded-proto"];
