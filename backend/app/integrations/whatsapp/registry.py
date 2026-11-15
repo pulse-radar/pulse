@@ -16,6 +16,7 @@ def get_whatsapp_gateway(settings: Settings | None = None) -> WhatsAppGateway | 
             from app.integrations.whatsapp.embedded import EmbeddedWhatsAppGateway
 
             _gateway = EmbeddedWhatsAppGateway(s)
+            _gateway.on_message = handle_inbound_message
         _initialized = True
     return _gateway
 
@@ -31,3 +32,21 @@ def reset_whatsapp_gateway() -> None:
     global _gateway, _initialized
     _gateway = None
     _initialized = False
+
+
+async def handle_inbound_message(phone: str, message_id: str, text: str) -> str | None:
+    """Gateway callback: process one received message in its own DB transaction."""
+    from sqlalchemy.exc import IntegrityError
+
+    from app.core.database import async_session_factory
+    from app.services.whatsapp_inbound.service import WhatsAppInboundService
+
+    try:
+        async with async_session_factory() as session:
+            async with session.begin():
+                result = await WhatsAppInboundService(session, get_settings().frontend_url).handle(
+                    phone=phone, message_id=message_id, text=text
+                )
+    except IntegrityError:
+        return None  # same message processed concurrently: everything was rolled back
+    return result.reply

@@ -183,3 +183,13 @@ Segurança e limites:
   **time** ou **projeto** colando o link de convite do grupo (o número do PULSE entra sozinho).
   O grupo recebe um **resumo diário** no horário escolhido (padrão: dias úteis): atrasadas,
   vencem hoje e próximos 3 dias. Há também o botão "Enviar resumo agora".
+
+### Criar tarefas mandando mensagem
+
+Donos/administradores com número confirmado podem escrever para o número do PULSE (na conversa
+em que receberam o código): _“dia 10/12 reunião às 14h na sala de reunião”_ vira a tarefa
+“Reunião na sala de reunião” em 10/12 às 14:00, atribuída a quem mandou, no espaço onde o número
+foi confirmado. Entende datas (10/12, 10 de dezembro, hoje, amanhã, sexta, dia 20, em 3 dias),
+horários (14h, 14:30, às 3 da tarde, meio-dia) e prioridade (urgente, importante).
+Comandos: **hoje**, **desfazer**, **ajuda**. Números desconhecidos são ignorados sem resposta;
+limite de 30 mensagens/hora por pessoa; mensagens repetidas não criam tarefas duplicadas.

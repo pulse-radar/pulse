@@ -25,6 +25,10 @@ class User(UUIDMixin, TimestampMixin, Base):
     # WhatsApp number (digits only, with country code) confirmed by a code sent over WhatsApp.
     whatsapp_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     whatsapp_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Workspace where tasks sent by WhatsApp message are created (set when the number is confirmed).
+    whatsapp_org_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
+    )
 
     memberships: Mapped[list["Membership"]] = relationship(  # noqa: F821
         back_populates="user",

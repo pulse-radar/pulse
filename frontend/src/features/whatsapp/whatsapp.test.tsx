@@ -61,6 +61,7 @@ describe("WhatsAppChannel", () => {
     });
     renderWithProviders(<WhatsAppChannel enabled={false} />);
     expect(await screen.findByText(/envio está pausado/)).toBeTruthy();
+    expect(screen.getByText("Crie tarefas pelo WhatsApp")).toBeTruthy();
     await userEvent.click(screen.getByLabelText(/Receber lembretes de prazo/));
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ whatsapp_enabled: true });
   });

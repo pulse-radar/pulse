@@ -1,0 +1,140 @@
+"""Messages sent to the PULSE number: parsing, task creation, commands, safety."""
+
+from datetime import UTC, datetime
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.organization import Membership
+from app.models.task import Task, TaskAssignee
+from app.models.user import User
+from app.models.whatsapp import WhatsAppInboundMessage
+from app.services.whatsapp_inbound.parser import parse_task_message
+from app.services.whatsapp_inbound.service import WhatsAppInboundService, phone_candidates
+from tests.test_whatsapp import _h, _last_code, _register, gateway  # noqa: F401
+
+SP = ZoneInfo("America/Sao_Paulo")
+NOW = datetime(2026, 11, 15, 10, 0, tzinfo=SP)  # Sunday
+
+
+@pytest.mark.parametrize(
+    ("message", "title", "due", "has_time", "priority"),
+    [
+        ("dia 10/12 reunião as 14 horas na sala de reunião", "Reunião na sala de reunião", "2026-12-10 14:00", True, "MEDIUM"),
+        ("amanhã 9h ligar para o fornecedor urgente", "Ligar para o fornecedor", "2026-11-16 09:00", True, "URGENT"),
+        ("enviar proposta sexta", "Enviar proposta", "2026-11-20", False, "MEDIUM"),
+        ("Me lembra de pagar o boleto da internet dia 20", "Pagar o boleto da internet", "2026-11-20", False, "MEDIUM"),
+        ("Reunião com cliente X 10 de dezembro às 15:30", "Reunião com cliente X", "2026-12-10 15:30", True, "MEDIUM"),
+        ("às 3 da tarde call com o time de vendas", "Call com o time de vendas", "2026-11-15 15:00", True, "MEDIUM"),
+        ("Tarefa: revisar contrato até quinta-feira, importante", "Revisar contrato", "2026-11-19", False, "HIGH"),
+        ("relatório 05/01 meio-dia", "Relatório", "2027-01-05 12:00", True, "MEDIUM"),
+        ("depois de amanhã entregar orçamento 14h30", "Entregar orçamento", "2026-11-17 14:30", True, "MEDIUM"),
+        ("às 8 abrir a loja", "Abrir a loja", "2026-11-16 08:00", True, "MEDIUM"),
+        ("comprar café", "Comprar café", None, False, "MEDIUM"),
+    ],
+)
+def test_parser_portuguese(message, title, due, has_time, priority) -> None:
+    p = parse_task_message(message, NOW)
+    assert p.title == title
+    assert p.priority == priority
+    assert p.due_has_time is has_time
+    if due is None:
+        assert p.due_local is None
+    else:
+        fmt = "%Y-%m-%d %H:%M" if has_time else "%Y-%m-%d"
+        assert p.due_local.strftime(fmt) == due
+
+
+def test_brazilian_ninth_digit_candidates() -> None:
+    assert "5511987654321" in phone_candidates("551187654321")
+    assert "551187654321" in phone_candidates("5511987654321")
+    assert phone_candidates("351912345678") == ["351912345678"]
+
+
+async def _verified_admin(client: AsyncClient, gateway, email: str) -> dict:
+    tokens = await _register(client, email, f"Org {email}")
+    await client.post("/api/v1/whatsapp/me/phone", json={"phone": "11987654321"}, headers=_h(tokens))
+    r = await client.post("/api/v1/whatsapp/me/verify", json={"code": _last_code(gateway)}, headers=_h(tokens))
+    assert r.json()["verified"] is True
+    return tokens
+
+
+@pytest.mark.asyncio
+async def test_message_creates_task_and_commands(client: AsyncClient, db_session: AsyncSession, gateway) -> None:
+    tokens = await _verified_admin(client, gateway, "zapin@pulse.dev")
+    svc = WhatsAppInboundService(db_session, "https://pulse.test")
+    now = NOW.astimezone(UTC)
+
+    # The legacy JID without the 9th digit still matches the confirmed number
+    res = await svc.handle(
+        phone="551187654321", message_id="m1", text="dia 10/12 reunião as 14 horas na sala de reunião", now=now
+    )
+    assert res.kind == "TASK"
+    assert "✅ Tarefa criada: *Reunião na sala de reunião*" in res.reply
+    assert "qui, 10/12 às 14:00" in res.reply
+
+    task = await db_session.get(Task, res.task_id)
+    assert task.title == "Reunião na sala de reunião"
+    assert task.organization_id == UUID(tokens["organization"]["id"])
+    due = task.due_at if task.due_at.tzinfo else task.due_at.replace(tzinfo=UTC)  # SQLite drops tzinfo
+    assert due.astimezone(SP).strftime("%d/%m %H:%M") == "10/12 14:00"
+    assignee = await db_session.scalar(select(TaskAssignee.user_id).where(TaskAssignee.task_id == task.id))
+    assert str(assignee) == tokens["user"]["id"]
+
+    # Same WhatsApp message delivered twice -> only one task
+    dup = await svc.handle(phone="5511987654321", message_id="m1", text="dia 10/12 reunião", now=now)
+    assert dup.reply is None and dup.kind == "DUPLICATE"
+    assert await db_session.scalar(select(func.count(Task.id))) == 1
+
+    # It shows in the app's task list too
+    listed = (await client.get("/api/v1/tasks", headers=_h(tokens))).json()
+    titles = [t["title"] for t in (listed["items"] if isinstance(listed, dict) else listed)]
+    assert "Reunião na sala de reunião" in titles
+
+    help_ = await svc.handle(phone="5511987654321", message_id="m2", text="ajuda", now=now)
+    assert "dia 10/12 reunião às 14h" in help_.reply
+
+    await svc.handle(phone="5511987654321", message_id="m3", text="hoje 18h fechar o caixa", now=now)
+    today = await svc.handle(phone="5511987654321", message_id="m4", text="Hoje", now=now)
+    assert today.kind == "TODAY" and "Fechar o caixa às 18:00" in today.reply
+
+    undo = await svc.handle(phone="5511987654321", message_id="m5", text="desfazer", now=now)
+    assert undo.reply == "🗑️ Tarefa apagada: *Fechar o caixa*"
+    assert await db_session.scalar(select(func.count(Task.id))) == 1
+
+
+@pytest.mark.asyncio
+async def test_strangers_and_non_admins_are_not_served(
+    client: AsyncClient, db_session: AsyncSession, gateway
+) -> None:
+    svc = WhatsAppInboundService(db_session, "https://pulse.test")
+    stranger = await svc.handle(phone="5521999990000", message_id="s1", text="dia 10/12 reunião")
+    assert stranger.reply is None and stranger.kind == "UNKNOWN"
+    assert await db_session.scalar(select(func.count(WhatsAppInboundMessage.id))) == 0
+
+    tokens = await _verified_admin(client, gateway, "rebaixado@pulse.dev")
+    # Demoted to MEMBER in their only workspace -> no task, polite answer
+    membership = await db_session.scalar(
+        select(Membership).where(Membership.user_id == UUID(tokens["user"]["id"]))
+    )
+    membership.role = "MEMBER"
+    await db_session.flush()
+    res = await svc.handle(phone="5511987654321", message_id="n1", text="amanhã 9h teste")
+    assert res.task_id is None and "não é administrador" in res.reply
+    assert await db_session.scalar(select(func.count(Task.id))) == 0
+
+
+@pytest.mark.asyncio
+async def test_inbound_rate_limit(client: AsyncClient, db_session: AsyncSession, gateway) -> None:
+    await _verified_admin(client, gateway, "flood@pulse.dev")
+    svc = WhatsAppInboundService(db_session, "https://pulse.test")
+    for i in range(30):
+        await svc.handle(phone="5511987654321", message_id=f"f{i}", text="ajuda")
+    blocked = await svc.handle(phone="5511987654321", message_id="f-last", text="amanhã reunião")
+    assert blocked.reply is None and blocked.kind == "IGNORED"
+    user = await db_session.scalar(select(User).where(User.email == "flood@pulse.dev"))
+    assert user.whatsapp_org_id is not None

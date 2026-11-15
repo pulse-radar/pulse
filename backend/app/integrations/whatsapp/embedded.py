@@ -18,6 +18,7 @@ import re
 import sys
 import time
 import types
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 from sqlalchemy import text
@@ -48,6 +49,10 @@ def invite_code(invite: str) -> str:
 logger = logging.getLogger("pulse.whatsapp")
 
 CLIENT_ID = "pulse-whatsapp"
+INBOUND_MAX_AGE_SECONDS = 24 * 3600
+
+# (phone digits, message id, text) -> reply text or None
+InboundHandler = Callable[[str, str, str], Awaitable[str | None]]
 
 
 def _ensure_magic_importable() -> None:
@@ -82,6 +87,8 @@ class EmbeddedWhatsAppGateway(WhatsAppGateway):
         self._lifecycle_lock = asyncio.Lock()
         self._last_send = 0.0
         self._jid_cache: dict[str, object] = {}
+        self.on_message: InboundHandler | None = None
+        self._inbound_tasks: set[asyncio.Task] = set()
 
     # ------------------------------------------------------------------ status
     def status(self) -> WhatsAppGatewayStatus:
@@ -165,6 +172,7 @@ class EmbeddedWhatsAppGateway(WhatsAppGateway):
                 ConnectedEv,
                 ConnectFailureEv,
                 LoggedOutEv,
+                MessageEv,
                 PairStatusEv,
                 StreamReplacedEv,
                 TemporaryBanEv,
@@ -219,6 +227,13 @@ class EmbeddedWhatsAppGateway(WhatsAppGateway):
                 self._state = "error"
                 self._last_error = f"Número temporariamente bloqueado pelo WhatsApp: {ev}"[:300]
                 logger.error("WhatsApp temporary ban: %s", ev)
+
+            @client.event(MessageEv)
+            async def _on_message(c, ev) -> None:
+                try:
+                    await self._accept_inbound(c, ev)
+                except Exception:  # noqa: BLE001 — a bad message must never break the session
+                    logger.exception("Failed to handle inbound WhatsApp message")
 
             @client.event(ConnectFailureEv)
             async def _on_fail(_c, ev) -> None:
@@ -289,6 +304,70 @@ class EmbeddedWhatsAppGateway(WhatsAppGateway):
             except Exception as exc:  # noqa: BLE001
                 logger.warning("WhatsApp send failed: %s", exc)
                 return WhatsAppDeliveryResult(False, self.name, error=str(exc)[:300])
+            finally:
+                self._last_send = time.monotonic()
+
+    # ----------------------------------------------------------------- inbound
+    @staticmethod
+    async def _sender_phone(client, src) -> str | None:
+        sender = src.Sender
+        if sender.Server == "s.whatsapp.net" and sender.User:
+            return sender.User
+        alt = src.SenderAlt
+        if alt.Server == "s.whatsapp.net" and alt.User:
+            return alt.User
+        if sender.Server == "lid":
+            try:
+                pn = await client.get_pn_from_lid(sender)
+                return pn.User or None
+            except Exception:  # noqa: BLE001
+                return None
+        return None
+
+    async def _accept_inbound(self, client, ev) -> None:
+        if self.on_message is None:
+            return
+        info = ev.Info
+        src = info.MessageSource
+        if src.IsFromMe or src.IsGroup or src.Chat.Server not in ("s.whatsapp.net", "lid"):
+            return
+        if getattr(ev, "IsEdit", False):
+            return
+        ts = float(info.Timestamp or 0)
+        if ts > 1e12:  # milliseconds
+            ts /= 1000
+        if ts and time.time() - ts > INBOUND_MAX_AGE_SECONDS:
+            return
+        msg = ev.Message
+        text_ = msg.conversation or msg.extendedTextMessage.text or ""
+        phone = await self._sender_phone(client, src)
+        if not phone:
+            return
+        task = asyncio.create_task(self._dispatch_inbound(phone, info.ID, text_, src.Chat))
+        self._inbound_tasks.add(task)
+        task.add_done_callback(self._inbound_tasks.discard)
+
+    async def _dispatch_inbound(self, phone: str, message_id: str, text_: str, chat_jid) -> None:
+        try:
+            reply = await self.on_message(phone, message_id, text_) if self.on_message else None
+        except Exception:  # noqa: BLE001
+            logger.exception("Inbound WhatsApp handler failed")
+            reply = "Não consegui registrar agora. Tente de novo em instantes."
+        if reply:
+            await self._send_raw(chat_jid, reply)
+
+    async def _send_raw(self, jid, text_: str) -> None:
+        client = self._client
+        if client is None:
+            return
+        async with self._send_lock:
+            wait = self.settings.whatsapp_min_send_interval_seconds - (time.monotonic() - self._last_send)
+            if wait > 0:
+                await asyncio.sleep(min(wait, 2.0))  # replies are 1:1 answers: keep them snappy
+            try:
+                await client.send_message(jid, text_)
+            except Exception:  # noqa: BLE001
+                logger.warning("WhatsApp reply failed")
             finally:
                 self._last_send = time.monotonic()
 

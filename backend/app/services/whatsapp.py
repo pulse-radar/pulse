@@ -166,6 +166,7 @@ class WhatsAppService:
         pending.used_at = now
         user.whatsapp_phone = pending.phone
         user.whatsapp_verified_at = now
+        user.whatsapp_org_id = organization_id
         from app.services.notifications import NotificationService
 
         # Creates the preference row with defaults when the user never opened the page.

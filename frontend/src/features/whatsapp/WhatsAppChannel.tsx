@@ -116,6 +116,14 @@ export function WhatsAppChannel({ enabled }: { enabled: boolean }) {
           />
           Receber lembretes de prazo e novas atribuições no WhatsApp
         </label>
+        <div className="rounded-[var(--radius-sm)] bg-[var(--bg-surface-muted)] px-3 py-2.5 text-xs text-[var(--text-secondary)]">
+          <p className="font-semibold text-[var(--text-primary)]">Crie tarefas pelo WhatsApp</p>
+          <p className="mt-1">
+            Responda na conversa em que recebeu o código, por exemplo:{" "}
+            <em>“dia 10/12 reunião às 14h na sala de reunião”</em>. Envie <strong>hoje</strong> para ver suas
+            tarefas, <strong>desfazer</strong> para apagar a última ou <strong>ajuda</strong>.
+          </p>
+        </div>
         {!data.available && (
           <p className="rounded-[var(--radius-sm)] bg-[var(--state-today-bg)] px-3 py-2 text-xs text-[var(--state-today-fg)]">
             O envio está pausado no momento. Os lembretes ficam guardados e saem assim que a conexão voltar.

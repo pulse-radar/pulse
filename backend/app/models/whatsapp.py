@@ -30,3 +30,21 @@ class WhatsAppGroupLink(UUIDMixin, TenantMixin, TimestampMixin, Base):
     created_by: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+
+
+class WhatsAppInboundMessage(UUIDMixin, TimestampMixin, Base):
+    """Messages received by the PULSE number (dedupe, rate limit and "desfazer")."""
+
+    __tablename__ = "whatsapp_inbound_messages"
+
+    message_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    user_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    organization_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
+    )
+    task_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True
+    )
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)  # TASK | HELP | UNDO | TODAY | IGNORED
