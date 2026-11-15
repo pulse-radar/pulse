@@ -7,3 +7,4 @@ export * from "./Skeleton";
 export * from "./ThemeToggle";
 export * from "./Toast";
 
+export * from "./CountUp";

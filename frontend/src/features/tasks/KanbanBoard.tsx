@@ -141,14 +141,15 @@ function KanbanColumn({
       ref={setNodeRef}
       aria-label={`Coluna ${column.title}`}
       className={cn(
-        "flex min-h-[420px] min-w-[290px] flex-1 flex-col rounded-[var(--radius-lg)] border p-3 transition-colors",
-        "bg-[var(--bg-surface-muted)]/60 border-[var(--border-subtle)]",
-        isOver && "border-[var(--accent-primary)] bg-[var(--accent-primary-subtle)]/25",
+        "pulse-glass relative flex min-h-[420px] min-w-[290px] flex-1 flex-col overflow-hidden rounded-[var(--radius-lg)] border p-3 transition-all duration-200",
+        "border-[var(--border-subtle)]",
+        isOver && "scale-[1.01] border-[var(--accent-primary)] shadow-[var(--accent-glow)]",
       )}
     >
-      <header className="mb-3 flex items-center justify-between gap-2 px-1">
+      <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-[2px] opacity-80", column.accent)} />
+      <header className="mb-3 flex items-center justify-between gap-2 px-1 pt-1">
         <div className="flex items-center gap-2">
-          <span className={cn("h-2.5 w-2.5 rounded-full", column.accent)} aria-hidden="true" />
+          <span className={cn("h-2.5 w-2.5 rounded-full shadow-[0_0_10px_currentColor]", column.accent)} aria-hidden="true" />
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
             {column.title}
           </h2>

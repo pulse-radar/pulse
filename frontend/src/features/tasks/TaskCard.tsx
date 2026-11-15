@@ -6,7 +6,6 @@ import {
   GitBranch,
   Lock,
   ShieldAlert,
-  User,
 } from "lucide-react";
 import { motion } from "motion/react";
 
@@ -119,6 +118,18 @@ export function TaskCard({
 
   const formattedDue = formatDueDate(task.due_at, task.due_has_time);
   const priorityMeta = PRIORITY_LABELS[task.priority];
+  // Left accent communicates the deadline state at a glance (the badge keeps a non-color cue).
+  const accent = isDone
+    ? "var(--state-completed-fg)"
+    : isOverdue
+      ? "var(--state-overdue-fg)"
+      : isToday
+        ? "var(--state-today-fg)"
+        : task.deadline_state === "TOMORROW"
+          ? "var(--state-tomorrow-fg)"
+          : task.priority === "URGENT" || task.priority === "HIGH"
+            ? "var(--accent-primary)"
+            : "transparent";
 
   return (
     <motion.article
@@ -136,8 +147,8 @@ export function TaskCard({
         }
       }}
       className={cn(
-        "group relative flex items-start gap-3 rounded-[var(--radius-md)] border p-3.5 transition-all",
-        "bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]",
+        "group relative flex items-start gap-3 overflow-hidden rounded-[var(--radius-md)] border p-3.5 pl-4",
+        "bg-[var(--bg-surface)]/90 hover:bg-[var(--bg-surface-hover)] pulse-hover-lift",
         onSelect && "cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]",
         isOverdue && "border-[var(--state-overdue-border)] shadow-[var(--shadow-sm)]",
         isToday && !isOverdue && "border-[var(--state-today-border)]",
@@ -146,20 +157,29 @@ export function TaskCard({
         className,
       )}
     >
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-0 left-0 w-[3px] rounded-r-full"
+        style={{ background: accent, boxShadow: accent !== "transparent" ? `0 0 12px ${accent}` : undefined }}
+      />
       <button
         type="button"
         onClick={handleToggleDone}
         disabled={updateTask.isPending}
         aria-label={isDone ? `Reabrir tarefa ${task.title}` : `Concluir tarefa ${task.title}`}
         className={cn(
-          "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer",
+          "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all cursor-pointer",
           "focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]",
           isDone
-            ? "border-[var(--state-completed-fg)] bg-[var(--state-completed-fg)] text-white"
-            : "border-[var(--border-strong)] hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-subtle)]",
+            ? "border-[var(--state-completed-fg)] bg-[var(--state-completed-fg)] text-white shadow-[0_0_14px_var(--state-completed-border)] pulse-check-pop"
+            : "border-[var(--border-strong)] hover:scale-110 hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-subtle)]",
         )}
       >
-        {isDone && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+        {isDone ? (
+          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <Check className="h-3 w-3 text-[var(--accent-primary)] opacity-0 transition-opacity group-hover:opacity-40" aria-hidden="true" />
+        )}
       </button>
 
       <div className="min-w-0 flex-1">
@@ -222,8 +242,19 @@ export function TaskCard({
           )}
 
           {task.assignee && (
-            <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
-              <User className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]" title={`Responsável: ${task.assignee.full_name}`}>
+              <span
+                aria-hidden="true"
+                className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[image:var(--accent-gradient)] text-[9px] font-bold text-white"
+              >
+                {task.assignee.full_name
+                  .split(" ")
+                  .filter(Boolean)
+                  .map((n) => n[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase()}
+              </span>
               <span className="truncate max-w-[130px]">{task.assignee.full_name}</span>
             </span>
           )}

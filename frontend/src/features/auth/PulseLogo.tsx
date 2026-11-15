@@ -3,7 +3,18 @@ import { motion } from "motion/react";
 import { cn } from "@/shared/lib/cn";
 
 /** PULSE mark: a heartbeat (ECG) line drawn inside a glowing badge. */
-export function PulseMark({ size = 40, animated = true, className }: { size?: number; animated?: boolean; className?: string }) {
+export function PulseMark({
+  size = 40,
+  animated = true,
+  ring = true,
+  className,
+}: {
+  size?: number;
+  animated?: boolean;
+  /** Repeating pulse ring around the badge (off inside dense UI like the sidebar). */
+  ring?: boolean;
+  className?: string;
+}) {
   return (
     <div
       className={cn(
@@ -24,7 +35,7 @@ export function PulseMark({ size = 40, animated = true, className }: { size?: nu
           transition={{ duration: 1.4, ease: "easeInOut", delay: 0.2 }}
         />
       </svg>
-      {animated && (
+      {animated && ring && (
         <motion.span
           className="absolute inset-0 rounded-[28%] ring-2 ring-cyan-300/60"
           initial={{ opacity: 0.7, scale: 1 }}
