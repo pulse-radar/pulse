@@ -9,7 +9,9 @@ import {
   LogOut,
   Plus,
   Search,
+  Settings,
   SunMoon,
+  UserRound,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useNavigate } from "react-router-dom";
@@ -35,7 +37,8 @@ interface CommandItem {
 
 export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPaletteProps) {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, organization } = useAuth();
+  const isAdmin = organization?.role === "OWNER" || organization?.role === "ADMIN";
   const { resolvedTheme, setPreference } = useTheme();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -115,6 +118,30 @@ export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPalet
         },
       },
       {
+        id: "go-profile",
+        label: "Abrir Meu perfil",
+        group: "Conta",
+        icon: UserRound,
+        action: () => {
+          navigate("/profile");
+          onClose();
+        },
+      },
+      ...(isAdmin
+        ? [
+            {
+              id: "go-settings",
+              label: "Abrir Configurações (administração)",
+              group: "Navegação",
+              icon: Settings,
+              action: () => {
+                navigate("/settings");
+                onClose();
+              },
+            },
+          ]
+        : []),
+      {
         id: "toggle-theme",
         label: `Alternar tema (atual: ${resolvedTheme === "dark" ? "Escuro" : "Claro"})`,
         group: "Preferências",
@@ -135,7 +162,7 @@ export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPalet
         },
       },
     ],
-    [navigate, onClose, onOpenCreateTask, resolvedTheme, setPreference, logout],
+    [navigate, onClose, onOpenCreateTask, resolvedTheme, setPreference, logout, isAdmin],
   );
 
   const filtered = useMemo(() => {

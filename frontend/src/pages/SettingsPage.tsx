@@ -1,83 +1,59 @@
-import { Building2, LogOut, User } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Building2, ChevronRight, Users } from "lucide-react";
+import { Link, Navigate } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useWhatsAppMe } from "@/features/whatsapp/api";
 import { WhatsAppGatewayCard } from "@/features/whatsapp/WhatsAppGatewayCard";
 import { WhatsAppGroupsCard } from "@/features/whatsapp/WhatsAppGroupsCard";
-import { Button, Card, ThemeToggle } from "@/shared/ui";
+import { Card } from "@/shared/ui";
 
+export const isWorkspaceAdminRole = (role: string | undefined | null) => role === "OWNER" || role === "ADMIN";
+
+/** Workspace administration. Only owners/admins; everyone else is sent to their profile. */
 export function SettingsPage() {
-  const { user, organization, logout } = useAuth();
+  const { organization } = useAuth();
   const whatsapp = useWhatsAppMe();
-  const isWorkspaceAdmin = organization?.role === "OWNER" || organization?.role === "ADMIN";
-  const navigate = useNavigate();
 
-  const handleLogout = async () => {
-    await logout();
-    navigate("/login");
-  };
+  if (organization && !isWorkspaceAdminRole(organization.role)) {
+    return <Navigate to="/profile" replace />;
+  }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
+    <div className="mx-auto max-w-3xl space-y-5">
       <Card elevated>
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-primary-subtle)] text-[var(--accent-primary)]">
-            <User className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold">{user?.full_name}</h2>
-            <p className="text-sm text-[var(--text-secondary)]">{user?.email}</p>
-          </div>
-        </div>
-      </Card>
-
-      <Card>
-        <div className="flex items-center gap-2 text-sm font-bold">
-          <Building2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-          <span>Espaço de trabalho atual</span>
-        </div>
-        <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-          <div className="rounded-[var(--radius-sm)] bg-[var(--bg-surface-muted)] p-3">
-            <span className="text-xs text-[var(--text-muted)]">Organização</span>
-            <p className="mt-0.5 font-semibold">{organization?.name}</p>
-          </div>
-          <div className="rounded-[var(--radius-sm)] bg-[var(--bg-surface-muted)] p-3">
-            <span className="text-xs text-[var(--text-muted)]">Seu papel</span>
-            <p className="mt-0.5 font-mono font-semibold">{organization?.role}</p>
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-primary-subtle)] text-[var(--accent-primary)]">
+            <Building2 className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Espaço de trabalho</p>
+            <h2 className="truncate text-base font-bold">{organization?.name}</h2>
           </div>
         </div>
+        <Link
+          to="/teams"
+          className="mt-4 flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--border-subtle)] px-3 py-2.5 text-sm transition-colors hover:bg-[var(--bg-surface-hover)]"
+        >
+          <span className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            Membros, convites e times
+          </span>
+          <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+        </Link>
       </Card>
 
       {whatsapp.data?.is_platform_admin && whatsapp.data.enabled && <WhatsAppGatewayCard />}
 
-      {isWorkspaceAdmin && whatsapp.data?.enabled && <WhatsAppGroupsCard available={whatsapp.data.available} />}
-
-      <Card>
-        <h2 className="text-base font-bold">Aparência</h2>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Escolha entre tema claro, escuro ou automático conforme o sistema.
-        </p>
-        <div className="mt-4">
-          <ThemeToggle />
-        </div>
-      </Card>
-
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold">Sessão</h2>
-            <p className="text-sm text-[var(--text-secondary)]">
-              Encerre sua sessão com segurança neste dispositivo.
-            </p>
-          </div>
-          <Button type="button" variant="danger" onClick={handleLogout}>
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>Sair da conta</span>
-          </Button>
-        </div>
-      </Card>
+      {whatsapp.data?.enabled ? (
+        <WhatsAppGroupsCard available={whatsapp.data.available} />
+      ) : (
+        whatsapp.data && (
+          <Card>
+            <h2 className="text-base font-bold">WhatsApp</h2>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">O envio por WhatsApp ainda não foi ativado neste servidor.</p>
+          </Card>
+        )
+      )}
     </div>
   );
 }
-

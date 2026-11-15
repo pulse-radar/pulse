@@ -1,0 +1,93 @@
+import { BellRing, ChevronRight, LogOut, Mail, ShieldCheck } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+
+import { useAuth } from "@/features/auth/AuthProvider";
+import { WhatsAppChannel } from "@/features/whatsapp/WhatsAppChannel";
+import { useNotificationPreferences } from "@/features/notifications/api";
+import { initials } from "@/layouts/AppShell";
+import { Button, Card, ThemeToggle } from "@/shared/ui";
+
+const ROLE_LABEL: Record<string, string> = {
+  OWNER: "Dono",
+  ADMIN: "Administrador",
+  MEMBER: "Membro",
+  VIEWER: "Leitor",
+};
+
+/** Personal area: who I am, my theme, my WhatsApp, sign out. Open to every user. */
+export function ProfilePage() {
+  const { user, organization, logout } = useAuth();
+  const prefs = useNotificationPreferences();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login");
+  };
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <Card elevated>
+        <div className="flex items-center gap-4">
+          <span
+            aria-hidden="true"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[image:var(--accent-gradient)] text-lg font-bold text-white shadow-[var(--accent-glow)]"
+          >
+            {initials(user?.full_name)}
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate text-lg font-bold">{user?.full_name}</h2>
+            <p className="flex items-center gap-1.5 truncate text-sm text-[var(--text-secondary)]">
+              <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {user?.email}
+            </p>
+            {organization && (
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                {ROLE_LABEL[organization.role] ?? organization.role} em <strong className="font-semibold">{organization.name}</strong>
+              </p>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <h2 className="text-base font-bold">Aparência</h2>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">Tema claro, escuro ou automático conforme o sistema.</p>
+        <div className="mt-4">
+          <ThemeToggle />
+        </div>
+      </Card>
+
+      <Card>
+        <h2 className="text-base font-bold">Meu WhatsApp</h2>
+        <div className="mt-3 text-sm">
+          <WhatsAppChannel enabled={prefs.data?.whatsapp_enabled ?? false} />
+        </div>
+        <Link
+          to="/notifications/preferences"
+          className="mt-3 flex items-center justify-between rounded-[var(--radius-sm)] px-1 py-2 text-sm text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+        >
+          <span className="flex items-center gap-2">
+            <BellRing className="h-4 w-4" aria-hidden="true" />
+            Horários e antecedência dos lembretes
+          </span>
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold">Sessão</h2>
+            <p className="text-sm text-[var(--text-secondary)]">Encerre sua sessão com segurança neste dispositivo.</p>
+          </div>
+          <Button type="button" variant="danger" onClick={handleLogout}>
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span>Sair da conta</span>
+          </Button>
+        </div>
+      </Card>
+    </div>
+  );
+}

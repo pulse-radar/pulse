@@ -10,6 +10,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   LogOut,
+  UserRound,
   Menu,
   Plus,
   Settings,
@@ -34,6 +35,9 @@ interface NavItem {
   icon: typeof LayoutDashboard;
   badge?: string;
 }
+
+const SETTINGS_ITEM: NavItem = { to: "/settings", label: "Configurações", icon: Settings };
+const PROFILE_ITEM: NavItem = { to: "/profile", label: "Meu perfil", icon: UserRound };
 
 const NAV_ITEMS: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -85,8 +89,12 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
     subtitle: "Timezone, horários de envio e antecedências de lembretes",
   },
   "/settings": {
-    title: "Perfil e Configurações",
-    subtitle: "Preferências da conta, tema e espaço de trabalho",
+    title: "Configurações",
+    subtitle: "Administração do espaço de trabalho, WhatsApp e grupos",
+  },
+  "/profile": {
+    title: "Meu perfil",
+    subtitle: "Seus dados, tema, WhatsApp e sessão",
   },
 };
 
@@ -166,6 +174,7 @@ function SideLink({ item, collapsed, layoutGroup }: { item: NavItem; collapsed: 
 
 export function AppShell() {
   const { user, organization, logout } = useAuth();
+  const isAdmin = organization?.role === "OWNER" || organization?.role === "ADMIN";
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -289,18 +298,28 @@ export function AppShell() {
           {NAV_ITEMS.map((item) => (
             <SideLink key={item.to} item={item} collapsed={sidebarCollapsed} layoutGroup="sidebar-active" />
           ))}
+          {isAdmin && (
+            <>
+              {!sidebarCollapsed && (
+                <p className="px-3 pb-1.5 pt-4 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                  Administração
+                </p>
+              )}
+              <SideLink item={SETTINGS_ITEM} collapsed={sidebarCollapsed} layoutGroup="sidebar-active" />
+            </>
+          )}
         </nav>
 
         <div className="border-t border-[var(--border-subtle)] p-3">
           <div className={cn("flex items-center gap-2.5 rounded-[var(--radius-md)] p-2", !sidebarCollapsed && "bg-[var(--bg-surface-muted)]/60")}>
-            <NavLink to="/settings" title="Perfil e configurações" className="shrink-0 rounded-full">
+            <NavLink to="/profile" title="Meu perfil" className="shrink-0 rounded-full">
               <Avatar name={user?.full_name} size={34} />
             </NavLink>
             {!sidebarCollapsed && (
               <>
-                <NavLink to="/settings" className="min-w-0 flex-1">
+                <NavLink to="/profile" className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-[var(--text-primary)]">{user?.full_name}</span>
-                  <span className="block truncate text-[11px] text-[var(--text-muted)]">Configurações</span>
+                  <span className="block truncate text-[11px] text-[var(--text-muted)]">Meu perfil</span>
                 </NavLink>
                 <button
                   type="button"
@@ -453,7 +472,8 @@ export function AppShell() {
                     <SideLink item={item} collapsed={false} layoutGroup="drawer-active" />
                   </motion.div>
                 ))}
-                <SideLink item={{ to: "/settings", label: "Configurações", icon: Settings }} collapsed={false} layoutGroup="drawer-active" />
+                <SideLink item={PROFILE_ITEM} collapsed={false} layoutGroup="drawer-active" />
+                {isAdmin && <SideLink item={SETTINGS_ITEM} collapsed={false} layoutGroup="drawer-active" />}
               </div>
 
               <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">

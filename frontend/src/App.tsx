@@ -48,6 +48,9 @@ const ImportPage = lazy(() => import("@/pages/ImportPage").then((m) => ({ defaul
 const SettingsPage = lazy(() =>
   import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
+const ProfilePage = lazy(() =>
+  import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })),
+);
 
 function PageFallback() {
   return (
@@ -117,6 +120,7 @@ export function App() {
                         element={<NotificationPreferencesPage />}
                       />
                       <Route path="/settings" element={<SettingsPage />} />
+                      <Route path="/profile" element={<ProfilePage />} />
                     </Route>
 
                     <Route path="*" element={<Navigate to="/dashboard" replace />} />
