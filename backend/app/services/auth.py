@@ -11,7 +11,9 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     hash_password,
-    verify_password,
+    issued_before_password_change,
+    password_stamp,
+    verify_password_or_dummy,
 )
 from app.domain.enums import MembershipRole
 from app.models.organization import Membership, Organization
@@ -80,7 +82,7 @@ class AuthService:
 
     async def login(self, payload: LoginRequest) -> TokenResponse:
         user = await self.users.get_by_email(payload.email)
-        if user is None or not verify_password(payload.password, user.password_hash):
+        if not verify_password_or_dummy(payload.password, user.password_hash if user else None) or user is None:
             raise UnauthorizedError(code="INVALID_CREDENTIALS", message="Invalid email or password.")
 
         if not user.is_active:
@@ -120,6 +122,8 @@ class AuthService:
         user = await self.users.get_by_id(user_id)
         if user is None or not user.is_active:
             raise UnauthorizedError(code="USER_INACTIVE", message="User account is inactive.")
+        if issued_before_password_change(claims, user.password_changed_at):
+            raise UnauthorizedError(code="SESSION_EXPIRED", message="Session ended after a password change.")
 
         membership = await self.memberships.get_user_membership(user.id, org_id)
         if membership is None:
@@ -140,14 +144,17 @@ class AuthService:
     @staticmethod
     def _build_token_response(user: User, org: Organization, role: str) -> TokenResponse:
         settings = get_settings()
+        stamp = password_stamp(user.password_changed_at)
         access_token = create_access_token(
             subject=user.id,
             organization_id=org.id,
             role=role,
+            pwc=stamp,
         )
         refresh_token = create_refresh_token(
             subject=user.id,
             organization_id=org.id,
+            pwc=stamp,
         )
         return TokenResponse(
             access_token=access_token,

@@ -56,7 +56,8 @@ export async function apiRequest<T>(
   const isAuthRoute =
     path.startsWith("/api/v1/auth/login") ||
     path.startsWith("/api/v1/auth/register") ||
-    path.startsWith("/api/v1/auth/refresh");
+    path.startsWith("/api/v1/auth/refresh") ||
+    path.startsWith("/api/v1/auth/password");
 
   if (response.status === 401 && !isAuthRoute && !_retried) {
     const refreshed = await tryRefreshSession();

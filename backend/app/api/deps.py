@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db_session
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.redis import redis_manager
-from app.core.security import decode_token
+from app.core.security import decode_token, issued_before_password_change
 from app.domain.enums import MembershipRole
 from app.models.organization import Organization
 from app.models.user import User
@@ -68,6 +68,8 @@ async def get_current_auth(
     user = await UserRepository(session).get_by_id(user_id)
     if user is None or not user.is_active:
         raise UnauthorizedError(code="USER_INACTIVE", message="User account is inactive.")
+    if issued_before_password_change(claims, user.password_changed_at):
+        raise UnauthorizedError(code="SESSION_EXPIRED", message="Session ended after a password change.")
 
     membership = await MembershipRepository(session).get_user_membership(user.id, org_id)
     if membership is None:

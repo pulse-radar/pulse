@@ -13,6 +13,12 @@ const LoginPage = lazy(() => import("@/pages/LoginPage").then((m) => ({ default:
 const RegisterPage = lazy(() =>
   import("@/pages/RegisterPage").then((m) => ({ default: m.RegisterPage })),
 );
+const ForgotPasswordPage = lazy(() =>
+  import("@/pages/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import("@/pages/ResetPasswordPage").then((m) => ({ default: m.ResetPasswordPage })),
+);
 const AcceptInvitePage = lazy(() =>
   import("@/pages/AcceptInvitePage").then((m) => ({ default: m.AcceptInvitePage })),
 );
@@ -78,6 +84,16 @@ export function App() {
                         </PublicOnlyRoute>
                       }
                     />
+                    <Route
+                      path="/forgot-password"
+                      element={
+                        <PublicOnlyRoute>
+                          <ForgotPasswordPage />
+                        </PublicOnlyRoute>
+                      }
+                    />
+                    {/* Reachable while signed in too: the link arrives by e-mail. */}
+                    <Route path="/reset-password" element={<ResetPasswordPage />} />
                     <Route path="/invite" element={<AcceptInvitePage />} />
 
                     <Route

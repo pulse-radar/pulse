@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Body, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
@@ -14,14 +14,18 @@ from app.core.database import get_db_session
 from app.core.exceptions import UnauthorizedError
 from app.core.redis import redis_manager
 from app.schemas.auth import (
+    ForgotPasswordRequest,
     LoginRequest,
     OrganizationSummary,
     RefreshRequest,
     RegisterRequest,
+    ResetPasswordRequest,
+    ResetTokenStatus,
     TokenResponse,
     UserResponse,
 )
 from app.services.auth import AuthService
+from app.services.password_reset import PasswordResetService, deliver_reset_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -141,3 +145,44 @@ async def get_me(auth: AuthContext = Depends(get_current_auth)) -> dict:
             role=auth.role,
         ),
     }
+
+
+FORGOT_RESPONSE = {
+    "status": "ok",
+    "message": "Se existir uma conta com esse e-mail, enviaremos um link para redefinir a senha.",
+}
+
+
+@router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    background: BackgroundTasks,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, str]:
+    """Identical response whether or not the account exists (no enumeration)."""
+    pending = await PasswordResetService(session).request_reset(payload.email)
+    if pending is not None:
+        await session.commit()
+        # Sent after the response: delivery time never leaks account existence.
+        background.add_task(deliver_reset_email, pending)
+    return FORGOT_RESPONSE
+
+
+@router.get("/password/reset/validate", response_model=ResetTokenStatus)
+async def validate_reset_token(
+    token: str = Query(min_length=1, max_length=200),
+    session: AsyncSession = Depends(get_db_session),
+) -> ResetTokenStatus:
+    return ResetTokenStatus(valid=await PasswordResetService(session).is_valid(token))
+
+
+@router.post("/password/reset")
+async def reset_password(
+    payload: ResetPasswordRequest,
+    response: Response,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, str]:
+    await PasswordResetService(session).reset(payload.token, payload.new_password)
+    await session.commit()
+    _clear_auth_cookies(response)
+    return {"status": "password_reset", "message": "Senha redefinida. Entre com a nova senha."}

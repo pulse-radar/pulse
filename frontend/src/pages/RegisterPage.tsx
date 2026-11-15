@@ -1,34 +1,17 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from "lucide-react";
-import { motion } from "motion/react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 
 import { AuthError, AuthField, AuthItem, AuthShell, AuthSubmit } from "@/features/auth/AuthShell";
+import { PasswordStrengthMeter } from "@/features/auth/PasswordStrength";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { registerSchema, type RegisterFormValues } from "@/features/auth/schemas";
 import { ApiClientError } from "@/shared/lib/api-client";
-import { cn } from "@/shared/lib/cn";
 
-/** 0–4 heuristic used only for visual feedback (the backend enforces the real rules). */
-export function passwordStrength(pw: string): number {
-  if (!pw) return 0;
-  let score = 0;
-  if (pw.length >= 8) score++;
-  if (pw.length >= 12) score++;
-  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
-  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
-  return Math.min(4, score);
-}
-
-const STRENGTH = [
-  { label: "Muito fraca", color: "bg-rose-500" },
-  { label: "Fraca", color: "bg-rose-400" },
-  { label: "Razoável", color: "bg-amber-400" },
-  { label: "Boa", color: "bg-cyan-400" },
-  { label: "Forte", color: "bg-emerald-400" },
-];
+// Kept as a named export for existing imports/tests.
+export { passwordStrength } from "@/features/auth/PasswordStrength";
 
 export function RegisterPage() {
   const { register: registerAccount } = useAuth();
@@ -48,7 +31,6 @@ export function RegisterPage() {
     defaultValues: { fullName: "", email: "", organizationName: "", password: "", confirmPassword: "" },
   });
   const password = watch("password");
-  const strength = passwordStrength(password);
 
   const onSubmit = async (values: RegisterFormValues) => {
     setServerError(null);
@@ -115,21 +97,7 @@ export function RegisterPage() {
             trailing={toggle}
             {...register("password")}
           />
-          <div className="mt-2 flex items-center gap-3" aria-live="polite">
-            <div className="flex flex-1 gap-1.5" aria-hidden="true">
-              {[0, 1, 2, 3].map((i) => (
-                <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
-                  <motion.span
-                    className={cn("block h-full rounded-full", STRENGTH[strength].color)}
-                    initial={false}
-                    animate={{ width: i < strength ? "100%" : "0%" }}
-                    transition={{ duration: 0.3 }}
-                  />
-                </span>
-              ))}
-            </div>
-            <span className="w-20 text-right text-[11px] text-slate-400">{password ? STRENGTH[strength].label : ""}</span>
-          </div>
+          <PasswordStrengthMeter password={password} />
         </AuthItem>
         <AuthItem>
           <AuthField

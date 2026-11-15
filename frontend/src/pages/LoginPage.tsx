@@ -102,6 +102,9 @@ export function LoginPage() {
             </span>
             <span className="group-hover:text-slate-200">Manter conectado</span>
           </label>
+          <Link to="/forgot-password" className="text-xs font-medium text-cyan-300 transition-colors hover:text-cyan-200">
+            Esqueceu a senha?
+          </Link>
         </AuthItem>
 
         <AuthItem className="pt-1">

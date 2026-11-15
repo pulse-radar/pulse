@@ -39,3 +39,18 @@ export function logoutUser(): Promise<{ status: string }> {
   });
 }
 
+
+export function requestPasswordReset(email: string): Promise<{ status: string; message: string }> {
+  return apiRequest("/api/v1/auth/password/forgot", { method: "POST", body: JSON.stringify({ email }) });
+}
+
+export function validateResetToken(token: string): Promise<{ valid: boolean }> {
+  return apiRequest(`/api/v1/auth/password/reset/validate?token=${encodeURIComponent(token)}`);
+}
+
+export function resetPassword(token: string, newPassword: string): Promise<{ status: string; message: string }> {
+  return apiRequest("/api/v1/auth/password/reset", {
+    method: "POST",
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+}

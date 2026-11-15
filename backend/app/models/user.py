@@ -1,4 +1,7 @@
-from sqlalchemy import Boolean, String
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -17,9 +20,24 @@ class User(UUIDMixin, TimestampMixin, Base):
     timezone: Mapped[str] = mapped_column(
         String(64), default="America/Sao_Paulo", nullable=False
     )
+    # Tokens issued before this instant are rejected (logout everywhere on password change).
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     memberships: Mapped[list["Membership"]] = relationship(  # noqa: F821
         back_populates="user",
         cascade="all, delete-orphan",
     )
 
+
+
+class PasswordResetToken(UUIDMixin, TimestampMixin, Base):
+    """Single-use password reset token. Only the SHA-256 hash of the token is stored."""
+
+    __tablename__ = "password_reset_tokens"
+
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

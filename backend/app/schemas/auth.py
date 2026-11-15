@@ -17,6 +17,19 @@ class LoginRequest(BaseModel):
     remember_me: bool = False
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ResetTokenStatus(BaseModel):
+    valid: bool
+
+
 class RefreshRequest(BaseModel):
     refresh_token: str | None = Field(default=None, min_length=10)
 

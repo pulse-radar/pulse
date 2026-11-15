@@ -73,6 +73,21 @@ class Settings(BaseSettings):
     import_inline_processing: bool = False
     cron_secret: str = ""
 
+    # --- Transactional e-mail (password reset) ---
+    # "none": nothing is sent (in development the reset link is logged instead).
+    email_provider: Literal["none", "smtp", "resend"] = "none"
+    email_from: str = ""  # e.g. "PULSE <no-reply@seudominio.com>" or the SMTP account
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_use_ssl: bool = False  # True for implicit TLS (port 465); False uses STARTTLS
+    resend_api_key: str = ""
+    # Public URL of the web app, used to build links sent by e-mail.
+    frontend_url: str = "http://localhost:5173"
+    password_reset_token_minutes: int = Field(default=30, ge=5, le=1440)
+    password_reset_max_per_hour: int = Field(default=3, ge=1, le=20)
+
     # --- Smart Import (Phase 05) ---
     # External AI only receives document content when ALL are true:
     # ai_provider != "none", ai_api_key set, and import_ai_external_enabled.
