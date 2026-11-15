@@ -74,13 +74,36 @@ describe("ImportUploadStep", () => {
       "GET /api/v1/imports": () => ({ items: [] }),
     });
     const onCreated = vi.fn();
-    renderWithProviders(<ImportUploadStep onCreated={onCreated} />);
+    renderWithProviders(<ImportUploadStep onCreated={onCreated} initialProjectId="p1" />);
     await userEvent.click(screen.getByRole("radio", { name: /Colar texto/ }));
     await userEvent.type(screen.getByLabelText("Texto para analisar"), "Enviar relatório até 20/11.");
     await userEvent.click(screen.getByRole("button", { name: /Analisar conteúdo/ }));
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     const post = calls.find((c) => c.method === "POST");
-    expect(post?.body).toMatchObject({ text: "Enviar relatório até 20/11.", default_project_id: null });
+    expect(post?.body).toMatchObject({ text: "Enviar relatório até 20/11.", default_project_id: "p1" });
+  });
+
+  it("requires a destination project and can create one inline", async () => {
+    const calls = mockFetch({
+      "GET /api/v1/imports": () => ({ items: [] }),
+      "POST /api/v1/projects": () => ({ id: "novo", name: "Loja Centro" }),
+      "POST /api/v1/imports/text": () => ({ ...baseJob, status: "PROCESSING" }),
+    });
+    const onCreated = vi.fn();
+    renderWithProviders(<ImportUploadStep onCreated={onCreated} />);
+    await userEvent.click(screen.getByRole("radio", { name: /Colar texto/ }));
+    await userEvent.type(screen.getByLabelText("Texto para analisar"), "Pintar fachada até 20/11.");
+    await userEvent.click(screen.getByRole("button", { name: /Analisar conteúdo/ }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Escolha \(ou crie\) o projeto/);
+    expect(calls.some((c) => c.url.includes("/imports/text"))).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: /Novo projeto/ }));
+    await userEvent.type(screen.getByLabelText("Nome do novo projeto"), "Loja Centro");
+    await userEvent.click(screen.getByRole("button", { name: "Criar projeto" }));
+    await waitFor(() => expect(screen.queryByLabelText("Nome do novo projeto")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: /Analisar conteúdo/ }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(calls.find((c) => c.url.includes("/imports/text"))?.body).toMatchObject({ default_project_id: "novo" });
   });
 
   it("rejects unsupported files before uploading", async () => {
@@ -110,7 +133,7 @@ describe("ImportUploadStep", () => {
     }
     vi.stubGlobal("XMLHttpRequest", FakeXHR);
     const onCreated = vi.fn();
-    renderWithProviders(<ImportUploadStep onCreated={onCreated} />);
+    renderWithProviders(<ImportUploadStep onCreated={onCreated} initialProjectId="p1" />);
     fireEvent.change(screen.getByTestId("import-file-input"), {
       target: { files: [new File(["Tarefa\nLigar"], "lista.csv", { type: "text/csv" })] },
     });

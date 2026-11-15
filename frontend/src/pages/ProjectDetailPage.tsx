@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  FileUp,
   FolderKanban,
   LayoutGrid,
   List,
@@ -117,10 +118,16 @@ export function ProjectDetailPage() {
           </div>
 
           {canWrite && (
-            <Button size="sm" onClick={openCreateTask}>
-              <Plus className="h-4 w-4" />
-              Nova tarefa
-            </Button>
+            <>
+              <Button variant="secondary" size="sm" onClick={() => navigate(`/import?project_id=${project.id}`)}>
+                <FileUp className="h-4 w-4" />
+                Importar tarefas
+              </Button>
+              <Button size="sm" onClick={openCreateTask}>
+                <Plus className="h-4 w-4" />
+                Nova tarefa
+              </Button>
+            </>
           )}
         </div>
       </div>

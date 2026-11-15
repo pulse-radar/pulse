@@ -1,15 +1,15 @@
-import { FileSpreadsheet, FileText, FileType2, History, Lock, ShieldCheck, Sparkles, Type, UploadCloud, X } from "lucide-react";
+import { FileSpreadsheet, FileText, FileType2, FolderKanban, FolderPlus, History, Lock, ShieldCheck, Sparkles, Type, UploadCloud, X } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { useProjects } from "@/features/tasks/api";
+import { useCreateProject, useProjects } from "@/features/tasks/api";
 import { cn } from "@/shared/lib/cn";
 import { Button, Card } from "@/shared/ui";
 
 import { uploadImportFile, useCreateTextImport, useImportHistory } from "./api";
 import { formatBytes, precheckFile, STATUS_COPY } from "./logic";
 import type { ImportCapabilities, ImportJob } from "./types";
-import { Field, fieldClass } from "./ui";
+import { fieldClass } from "./ui";
 
 type Mode = "XLSX" | "CSV" | "PDF" | "TEXT";
 
@@ -31,6 +31,8 @@ export interface ImportUploadStepProps {
 
 export function ImportUploadStep({ capabilities, initialProjectId, onCreated }: ImportUploadStepProps) {
   const projects = useProjects();
+  const createProject = useCreateProject();
+  const [newProjectName, setNewProjectName] = useState<string | null>(null);
   const history = useImportHistory();
   const createText = useCreateTextImport();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -68,9 +70,28 @@ export function ImportUploadStep({ capabilities, initialProjectId, onCreated }: 
     pickFile(e.dataTransfer.files?.[0] ?? null);
   };
 
+  const addProject = () => {
+    const name = (newProjectName ?? "").trim();
+    if (name.length < 2) return;
+    createProject.mutate(
+      { name },
+      {
+        onSuccess: (p) => {
+          setProjectId(p.id);
+          setNewProjectName(null);
+        },
+        onError: (e) => setError(e instanceof Error ? e.message : "Não foi possível criar o projeto."),
+      },
+    );
+  };
+
   const submit = async () => {
     if (busy) return;
     setError(null);
+    if (!projectId) {
+      setError("Escolha (ou crie) o projeto que vai receber as tarefas.");
+      return;
+    }
     if (mode === "TEXT") {
       if (text.trim().length < 3) {
         setError("Cole ou digite o texto que deseja transformar em tarefas.");
@@ -104,7 +125,7 @@ export function ImportUploadStep({ capabilities, initialProjectId, onCreated }: 
       <Card className="space-y-5 p-4 sm:p-6">
         <div>
           <h2 className="font-[var(--font-display)] text-lg font-bold text-[var(--text-primary)]">
-            De onde vêm as tarefas?
+            Importar tarefas
           </h2>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             O PULSE analisa o conteúdo e mostra uma <strong>prévia editável</strong>. Nenhuma tarefa é criada
@@ -112,6 +133,71 @@ export function ImportUploadStep({ capabilities, initialProjectId, onCreated }: 
           </p>
         </div>
 
+        <section
+          aria-labelledby="import-project-title"
+          className={cn(
+            "rounded-[var(--radius-md)] border p-4",
+            projectId ? "border-[var(--border-subtle)] bg-[var(--bg-surface)]" : "border-[var(--accent-primary)] bg-[var(--accent-primary-subtle)]",
+          )}
+        >
+          <h3 id="import-project-title" className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+            <FolderKanban className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            1. Em qual projeto as tarefas vão entrar?
+          </h3>
+          {newProjectName === null ? (
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <label htmlFor="import-project" className="sr-only">
+                Projeto de destino
+              </label>
+              <select
+                id="import-project"
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className={cn(fieldClass, "flex-1")}
+                disabled={busy}
+              >
+                <option value="">Selecione o projeto…</option>
+                {projects.data?.items.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <Button type="button" variant="secondary" onClick={() => setNewProjectName("")} disabled={busy}>
+                <FolderPlus className="h-4 w-4" aria-hidden="true" />
+                Novo projeto
+              </Button>
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <label htmlFor="import-new-project" className="sr-only">
+                Nome do novo projeto
+              </label>
+              <input
+                id="import-new-project"
+                autoFocus
+                value={newProjectName}
+                onChange={(e) => setNewProjectName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addProject();
+                  }
+                }}
+                placeholder="Nome do projeto, ex.: Abertura da loja Centro"
+                className={cn(fieldClass, "flex-1")}
+              />
+              <Button type="button" onClick={addProject} loading={createProject.isPending} disabled={(newProjectName ?? "").trim().length < 2}>
+                Criar projeto
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setNewProjectName(null)}>
+                Cancelar
+              </Button>
+            </div>
+          )}
+        </section>
+
+        <h3 className="-mb-2 text-sm font-semibold text-[var(--text-primary)]">2. De onde vêm as tarefas?</h3>
         <div role="radiogroup" aria-label="Tipo de conteúdo" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {OPTIONS.map(({ mode: m, title, description, icon: Icon }) => (
             <button
@@ -238,20 +324,7 @@ export function ImportUploadStep({ capabilities, initialProjectId, onCreated }: 
           </div>
         )}
 
-        <Field
-          label="Projeto de destino (opcional)"
-          htmlFor="import-project"
-          hint="Pode ser alterado depois, por tarefa, na revisão."
-        >
-          <select id="import-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={fieldClass} disabled={busy}>
-            <option value="">Sem projeto</option>
-            {projects.data?.items.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+
 
         {progress !== null && (
           <div aria-live="polite">
