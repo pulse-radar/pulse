@@ -38,6 +38,7 @@ class ParsedTask:
     due_has_time: bool
     priority: str  # LOW | MEDIUM | HIGH | URGENT
     corrected_year: int | None = None  # a past year that was treated as a typo
+    recurrence: str | None = None  # DAILY | WEEKDAYS | WEEKLY:0,2 | MONTHLY:5
 
 
 def _fold(text: str) -> str:
@@ -182,13 +183,55 @@ def _clean_title(text: str) -> str:
     return (text[:1].upper() + text[1:])[:255] if text else ""
 
 
+_WD = r"(segunda|terca|quarta|quinta|sexta|sabado|domingo)s?(?:[\s-]*feiras?)?"
+
+
+def _parse_recurrence(t: _Text) -> str | None:
+    """Recurrence phrases; must run before the date parser ("todo dia 5" is not "dia 5")."""
+    m = t.take(
+        r"\b(?:todo\s+dia|todos\s+os\s+dias|mensalmente\s+(?:no\s+)?dia|todo\s+mes\s+(?:no\s+)?dia)\s+(\d{1,2})\b"
+        r"(?:\s+de\s+cada\s+mes)?"
+    )
+    if m and 1 <= int(m.group(1)) <= 31:
+        return f"MONTHLY:{int(m.group(1))}"
+    if t.take(r"\b(?:de\s+segunda\s+a\s+sexta|(?:em\s+)?dias\s+uteis|todo\s+dia\s+util)\b"):
+        return "WEEKDAYS"
+    m = t.take(r"\b(?:tod[oa]s?\s+(?:as\s+|os\s+)?)" + _WD + r"((?:\s*(?:,|e)\s*(?:as\s+|os\s+)?" + _WD + r")*)")
+    if m:
+        names = re.findall(r"segunda|terca|quarta|quinta|sexta|sabado|domingo", m.group(0))
+        days = sorted({WEEKDAYS[n] for n in names})
+        return "WEEKLY:" + ",".join(map(str, days))
+    if t.take(r"\b(?:todos\s+os\s+dias|todo\s+dia|diariamente)\b"):
+        return "DAILY"
+    if t.take(r"\b(?:toda\s+semana|semanalmente)\b"):
+        return "WEEKLY:?"
+    if t.take(r"\b(?:todo\s+mes|mensalmente)\b"):
+        return "MONTHLY:?"
+    return None
+
+
 def parse_task_message(message: str, now_local: datetime) -> ParsedTask:
     t = _Text(message.strip()[:1000])
     today = now_local.date()
     _typo_years.clear()
+    recurrence = _parse_recurrence(t)
     due_date = _parse_date(t, today)
     due_time = _parse_time(t)
     priority = _parse_priority(t)
+
+    if recurrence is not None:
+        from app.domain.recurrence import first_occurrence, normalize_rule
+
+        anchor = due_date or today
+        if recurrence == "WEEKLY:?":
+            recurrence = f"WEEKLY:{anchor.weekday()}"
+        elif recurrence == "MONTHLY:?":
+            recurrence = f"MONTHLY:{anchor.day}"
+        recurrence = normalize_rule(recurrence)
+        if due_date is None:
+            due_date = first_occurrence(recurrence, today)
+            if due_date == today and due_time is not None and due_time <= now_local.time():
+                due_date = first_occurrence(recurrence, today + timedelta(days=1))
 
     due_local: datetime | None = None
     has_time = due_time is not None
@@ -202,5 +245,10 @@ def parse_task_message(message: str, now_local: datetime) -> ParsedTask:
         title = "Tarefa via WhatsApp"
     corrected = _typo_years[0] if _typo_years else None
     return ParsedTask(
-        title=title, due_local=due_local, due_has_time=has_time, priority=priority, corrected_year=corrected
+        title=title,
+        due_local=due_local,
+        due_has_time=has_time,
+        priority=priority,
+        corrected_year=corrected,
+        recurrence=recurrence,
     )

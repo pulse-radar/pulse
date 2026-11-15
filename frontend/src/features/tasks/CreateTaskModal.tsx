@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FileUp, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -9,6 +9,7 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import { Button, Input, useToast } from "@/shared/ui";
 
 import { useCreateTask, useOrganizationMembers, useProjects } from "./api";
+import { RecurrencePicker, type RecurrenceRule } from "./RecurrencePicker";
 import type { TaskPriority, TaskStatus } from "./types";
 
 const createTaskSchema = z.object({
@@ -38,11 +39,13 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
   const createTask = useCreateTask();
   const projects = useProjects();
   const members = useOrganizationMembers();
+  const [recurrence, setRecurrence] = useState<RecurrenceRule>(null);
 
   const {
     register,
     handleSubmit,
     reset,
+    watch,
     formState: { errors },
   } = useForm<CreateTaskForm>({
     resolver: zodResolver(createTaskSchema),
@@ -70,8 +73,10 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
         dueTime: "18:00",
         assignee_id: user?.id ?? "",
       });
+      setRecurrence(null);
     }
   }, [open, defaultProjectId, user?.id, reset]);
+  const dueDateValue = watch("dueDate");
 
   useEffect(() => {
     if (!open) return;
@@ -103,6 +108,7 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
         priority: values.priority as TaskPriority,
         due_at: dueAtIso,
         assignee_id: values.assignee_id ? values.assignee_id : null,
+        recurrence,
       },
       {
         onSuccess: (created) => {
@@ -230,6 +236,13 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
                 <Input label="Data de vencimento" type="date" {...register("dueDate")} />
                 <Input label="Horário" type="time" {...register("dueTime")} />
               </div>
+
+              <RecurrencePicker
+                id="task-recurrence"
+                value={recurrence}
+                onChange={setRecurrence}
+                anchor={dueDateValue ? new Date(`${dueDateValue}T12:00:00`) : null}
+              />
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">

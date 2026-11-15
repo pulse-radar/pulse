@@ -1,10 +1,26 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domain.enums import DeadlineState, RiskLevel, TaskPriority, TaskStatus
 from app.schemas.label import LabelResponse
+
+
+def _to_utc(v: datetime | None) -> datetime | None:
+    """Store instants in UTC (some drivers drop the offset of aware datetimes)."""
+    if v is not None and v.tzinfo is not None:
+        return v.astimezone(UTC)
+    return v
+
+
+def _check_recurrence(v: str | None) -> str | None:
+    from app.domain.recurrence import InvalidRecurrence, normalize_rule
+
+    try:
+        return normalize_rule(v)
+    except InvalidRecurrence as exc:
+        raise ValueError(str(exc)) from exc
 
 
 class TaskCreate(BaseModel):
@@ -20,6 +36,18 @@ class TaskCreate(BaseModel):
     assignee_id: UUID | None = None
     participant_ids: list[UUID] = Field(default_factory=list)
     label_ids: list[UUID] = Field(default_factory=list)
+    # DAILY | WEEKDAYS | WEEKLY:0,2 | MONTHLY:5  (see app.domain.recurrence)
+    recurrence: str | None = Field(default=None, max_length=40)
+
+    @field_validator("due_at", "start_at")
+    @classmethod
+    def _utc_instants(cls, v: datetime | None) -> datetime | None:
+        return _to_utc(v)
+
+    @field_validator("recurrence")
+    @classmethod
+    def _valid_recurrence(cls, v: str | None) -> str | None:
+        return _check_recurrence(v)
 
 
 class TaskUpdate(BaseModel):
@@ -38,8 +66,20 @@ class TaskUpdate(BaseModel):
     clear_project: bool = False
     clear_team: bool = False
     clear_assignee: bool = False
+    recurrence: str | None = Field(default=None, max_length=40)
+    clear_recurrence: bool = False
     expected_version: int | None = None
     override_blocked: bool = False
+
+    @field_validator("due_at", "start_at")
+    @classmethod
+    def _utc_instants(cls, v: datetime | None) -> datetime | None:
+        return _to_utc(v)
+
+    @field_validator("recurrence")
+    @classmethod
+    def _valid_recurrence(cls, v: str | None) -> str | None:
+        return _check_recurrence(v)
 
 
 class TaskMoveRequest(BaseModel):
@@ -86,6 +126,8 @@ class TaskResponse(BaseModel):
     due_has_time: bool = True
     completed_at: datetime | None = None
     created_by: UUID | None = None
+    recurrence: str | None = None
+    recurrence_label: str | None = None
     created_at: datetime
     updated_at: datetime
 

@@ -47,6 +47,7 @@ import {
   useUpdateComment,
   useUpdateTask,
 } from "./api";
+import { RecurrencePicker, type RecurrenceRule } from "./RecurrencePicker";
 import type { TaskItem, TaskPriority, TaskStatus } from "./types";
 
 type DrawerTab = "overview" | "checklist" | "dependencies" | "comments" | "activities";
@@ -107,6 +108,7 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
   const [teamId, setTeamId] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [dueAt, setDueAt] = useState("");
+  const [recurrence, setRecurrence] = useState<RecurrenceRule>(null);
   const [overrideBlocked, setOverrideBlocked] = useState(false);
 
   const [newLabelName, setNewLabelName] = useState("");
@@ -162,6 +164,7 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
       setTeamId(task.team_id ?? "");
       setAssigneeId(task.assignee?.id ?? "");
       setDueAt(toDateTimeLocal(task.due_at));
+      setRecurrence(task.recurrence ?? null);
       setOverrideBlocked(false);
     }
   }, [task?.id, task?.version]);
@@ -205,6 +208,8 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
           clear_assignee: !assigneeId && Boolean(task.assignee),
           due_at: dueAt ? new Date(dueAt).toISOString() : null,
           clear_due_at: !dueAt && Boolean(task.due_at),
+          recurrence: recurrence ?? undefined,
+          clear_recurrence: !recurrence && Boolean(task.recurrence),
           expected_version: task.version,
           override_blocked: overrideBlocked,
         },
@@ -570,6 +575,19 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
                       />
                     </div>
                   </div>
+
+                  {canWrite ? (
+                    <RecurrencePicker
+                      id="drawer-recurrence"
+                      value={recurrence}
+                      onChange={setRecurrence}
+                      anchor={dueAt ? new Date(dueAt) : null}
+                    />
+                  ) : (
+                    task.recurrence_label && (
+                      <p className="text-xs text-[var(--text-secondary)]">🔁 {task.recurrence_label}</p>
+                    )
+                  )}
 
                   {/* Labels */}
                   <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-3">

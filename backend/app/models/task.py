@@ -57,6 +57,11 @@ class Task(UUIDMixin, TenantMixin, TimestampMixin, Base):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # Recurring tasks (see app.domain.recurrence): rule + the occurrence created on completion.
+    recurrence: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    recurrence_next_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class TaskAssignee(UUIDMixin, TenantMixin, TimestampMixin, Base):

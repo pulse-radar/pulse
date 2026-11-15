@@ -54,6 +54,8 @@ export interface TaskItem {
   due_has_time: boolean;
   completed_at: string | null;
   created_by: string | null;
+  recurrence?: string | null;
+  recurrence_label?: string | null;
   created_at: string;
   updated_at: string;
   deadline_state: DeadlineState | "NO_DUE_DATE";
@@ -142,6 +144,7 @@ export interface TaskCreatePayload {
   due_has_time?: boolean;
   assignee_id?: string | null;
   label_ids?: string[];
+  recurrence?: string | null;
 }
 
 export interface TaskUpdatePayload {
@@ -159,6 +162,8 @@ export interface TaskUpdatePayload {
   clear_project?: boolean;
   clear_team?: boolean;
   clear_assignee?: boolean;
+  recurrence?: string | null;
+  clear_recurrence?: boolean;
   expected_version?: number;
   override_blocked?: boolean;
 }

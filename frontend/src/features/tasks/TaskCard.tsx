@@ -5,6 +5,7 @@ import {
   FolderKanban,
   GitBranch,
   Lock,
+  Repeat,
   ShieldAlert,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -212,6 +213,16 @@ export function TaskCard({
             >
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
               {formattedDue}
+            </span>
+          )}
+
+          {task.recurrence && (
+            <span
+              className="inline-flex items-center gap-1 text-[var(--accent-primary)]"
+              title={task.recurrence_label ?? "Tarefa recorrente"}
+            >
+              <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sr-only">{task.recurrence_label ?? "Tarefa recorrente"}</span>
             </span>
           )}
 

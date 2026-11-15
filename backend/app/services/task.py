@@ -1,11 +1,13 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, PulseError
-from app.domain.deadline import TaskDeadlineService
+from app.domain.deadline import TaskDeadlineService, resolve_zoneinfo
 from app.domain.enums import MembershipRole, TaskPriority, TaskStatus
+from app.domain.recurrence import describe as describe_recurrence
+from app.domain.recurrence import first_occurrence, next_occurrence
 from app.domain.risk import RiskInput, TaskRiskService
 from app.models.project import Project
 from app.models.task import (
@@ -113,6 +115,8 @@ def enrich_task(
         due_has_time=due_has_time,
         completed_at=task.completed_at,
         created_by=task.created_by,
+        recurrence=getattr(task, "recurrence", None),
+        recurrence_label=describe_recurrence(getattr(task, "recurrence", None)),
         created_at=task.created_at,
         updated_at=task.updated_at,
         deadline_state=deadline.state,
@@ -294,6 +298,47 @@ class TaskService:
         enriched = await self._enrich_many([task])
         return enriched[0]
 
+    def _first_due(self, rule: str) -> tuple[datetime, bool]:
+        tz = resolve_zoneinfo(self.timezone_name if self.timezone_name != "UTC" else "America/Sao_Paulo")
+        day = first_occurrence(rule, datetime.now(tz).date())
+        return datetime.combine(day, time(12, 0), tzinfo=tz).astimezone(UTC), False
+
+    async def _spawn_next_occurrence(self, task: Task, actor_id: UUID) -> UUID | None:
+        """Completing a recurring task creates its next occurrence (once per occurrence)."""
+        if not task.recurrence or task.recurrence_next_id is not None:
+            return None
+        tz = resolve_zoneinfo(self.timezone_name if self.timezone_name != "UTC" else "America/Sao_Paulo")
+        today = datetime.now(tz).date()
+        if task.due_at is not None:
+            due_local = (task.due_at if task.due_at.tzinfo else task.due_at.replace(tzinfo=UTC)).astimezone(tz)
+            current, clock = due_local.date(), due_local.timetz().replace(tzinfo=None)
+        else:
+            current, clock = today, time(12, 0)
+        nxt = next_occurrence(task.recurrence, current, today)
+        due_at = datetime.combine(nxt, clock, tzinfo=tz).astimezone(UTC)
+
+        assignees = await self.repo.get_primary_assignees_map([task.id])
+        participants = await self.repo.get_participants_map([task.id])
+        labels = await self.repo.get_labels_map([task.id])
+        payload = TaskCreate(
+            title=task.title,
+            description=task.description,
+            project_id=task.project_id,
+            team_id=task.team_id,
+            status=TaskStatus.TODO,
+            priority=TaskPriority(task.priority),
+            due_at=due_at,
+            due_has_time=task.due_has_time,
+            assignee_id=assignees[task.id].id if task.id in assignees else None,
+            participant_ids=[u.id for u, _ in participants.get(task.id, [])],
+            label_ids=[lbl.id for lbl in labels.get(task.id, [])],
+            recurrence=task.recurrence,
+        )
+        created = await self.create_task(payload, actor_id)
+        task.recurrence_next_id = created.id
+        await self.session.flush()
+        return created.id
+
     async def create_task(self, payload: TaskCreate, actor_id: UUID) -> TaskResponse:
         await self._validate_project(payload.project_id)
         await self._validate_team(payload.team_id)
@@ -318,7 +363,10 @@ class TaskService:
             due_has_time=payload.due_has_time,
             completed_at=completed_at,
             created_by=actor_id,
+            recurrence=payload.recurrence,
         )
+        if task.recurrence and task.due_at is None:
+            task.due_at, task.due_has_time = self._first_due(task.recurrence)
         await self.repo.create(task)
         if payload.assignee_id is not None:
             await self.repo.set_primary_assignee(task.id, payload.assignee_id)
@@ -420,6 +468,13 @@ class TaskService:
         if payload.priority is not None:
             task.priority = payload.priority.value
 
+        if payload.clear_recurrence:
+            task.recurrence = None
+        elif payload.recurrence is not None:
+            task.recurrence = payload.recurrence
+            if task.due_at is None:
+                task.due_at, task.due_has_time = self._first_due(task.recurrence)
+
         if payload.status is not None and payload.status.value != task.status:
             await self._check_dependency_block(
                 task, payload.status, payload.override_blocked, actor_role, actor_id
@@ -441,6 +496,8 @@ class TaskService:
         await self.session.flush()
 
         await self.reminders.sync_task_reminders(task)
+        if task.status == TaskStatus.DONE.value and old_status != TaskStatus.DONE.value:
+            await self._spawn_next_occurrence(task, actor_id)
 
         from app.services.notifications import NotificationService
 
@@ -543,6 +600,8 @@ class TaskService:
         await self.session.flush()
         if old_status != payload.status.value:
             await self.reminders.sync_task_reminders(task)
+            if payload.status == TaskStatus.DONE:
+                await self._spawn_next_occurrence(task, actor_id)
         await self.audit.record(
             actor_id=actor_id,
             entity_type="TASK",
