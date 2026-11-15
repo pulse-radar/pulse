@@ -15,6 +15,7 @@ from app.core.exceptions import PulseError
 from app.domain.enums import NotificationChannel, NotificationStatus
 from app.integrations.whatsapp.base import WhatsAppGateway
 from app.models.notification import Notification, NotificationDelivery, NotificationPreference
+from app.models.organization import Membership
 from app.models.user import User, WhatsAppVerification
 
 logger = logging.getLogger("pulse.whatsapp")
@@ -24,6 +25,21 @@ CODE_MAX_ATTEMPTS = 5
 DELIVERY_MAX_ATTEMPTS = 5
 DELIVERY_MAX_AGE = timedelta(hours=24)
 PROVIDER_NAME = "whatsapp"
+
+# Individual WhatsApp messages are for workspace owners/admins; members get the group digest.
+INDIVIDUAL_ROLES = frozenset({"OWNER", "ADMIN"})
+
+
+async def has_individual_role(session: AsyncSession, user_id, organization_id) -> bool:
+    role = await session.scalar(
+        select(Membership.role).where(
+            Membership.user_id == user_id,
+            Membership.organization_id == organization_id,
+            Membership.is_active.is_(True),
+        )
+    )
+    return role in INDIVIDUAL_ROLES
+
 
 # Only time-sensitive notifications go to WhatsApp (keeps volume low → lower ban risk).
 WHATSAPP_NOTIFICATION_TYPES = frozenset(
@@ -72,7 +88,13 @@ class WhatsAppService:
     def available(self) -> bool:
         return self.gateway is not None and self.gateway.status().can_send
 
-    async def request_code(self, user: User, raw_phone: str) -> str:
+    async def request_code(self, user: User, raw_phone: str, role: str | None = None) -> str:
+        if role is not None and role not in INDIVIDUAL_ROLES:
+            raise PulseError(
+                code="WHATSAPP_ADMINS_ONLY",
+                message="Lembretes individuais no WhatsApp são para administradores. A equipe recebe pelo grupo.",
+                status_code=403,
+            )
         phone = normalize_phone(raw_phone)
         if not self.available:
             raise _unavailable()
@@ -185,6 +207,8 @@ async def enqueue_whatsapp_delivery(
         return False
     user = await session.scalar(select(User).where(User.id == user_id))
     if user is None or not user.is_active or not user.whatsapp_phone or user.whatsapp_verified_at is None:
+        return False
+    if not await has_individual_role(session, user_id, organization_id):
         return False
     key = f"del:{NotificationChannel.WHATSAPP.value}:{idempotency_key}"
     if await session.scalar(select(NotificationDelivery.id).where(NotificationDelivery.idempotency_key == key)):

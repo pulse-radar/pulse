@@ -31,6 +31,20 @@ class WhatsAppGatewayStatus:
         return self.state == "connected"
 
 
+class WhatsAppGroupError(Exception):
+    """User-facing reason why a group could not be joined/used."""
+
+
+@dataclass(frozen=True)
+class WhatsAppGroup:
+    jid: str  # e.g. "120363012345678901@g.us"
+    name: str
+
+
+def is_group_jid(recipient: str) -> bool:
+    return recipient.endswith("@g.us")
+
+
 class WhatsAppGateway(ABC):
     """Platform-wide WhatsApp sender (one paired number serves every organization)."""
 
@@ -40,7 +54,14 @@ class WhatsAppGateway(ABC):
     def status(self) -> WhatsAppGatewayStatus: ...
 
     @abstractmethod
-    async def send_text(self, phone: str, text: str) -> WhatsAppDeliveryResult: ...
+    async def send_text(self, phone: str, text: str) -> WhatsAppDeliveryResult:
+        """Send to a phone (digits, E.164 without +) or to a group JID ("...@g.us")."""
+
+    async def join_group(self, invite: str) -> WhatsAppGroup:  # pragma: no cover
+        raise WhatsAppGroupError("Este provedor não suporta grupos.")
+
+    async def leave_group(self, jid: str) -> None:  # pragma: no cover
+        return None
 
     async def start(self) -> None:  # pragma: no cover - default no-op
         return None

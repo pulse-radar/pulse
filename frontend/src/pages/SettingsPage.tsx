@@ -4,11 +4,13 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useWhatsAppMe } from "@/features/whatsapp/api";
 import { WhatsAppGatewayCard } from "@/features/whatsapp/WhatsAppGatewayCard";
+import { WhatsAppGroupsCard } from "@/features/whatsapp/WhatsAppGroupsCard";
 import { Button, Card, ThemeToggle } from "@/shared/ui";
 
 export function SettingsPage() {
   const { user, organization, logout } = useAuth();
   const whatsapp = useWhatsAppMe();
+  const isWorkspaceAdmin = organization?.role === "OWNER" || organization?.role === "ADMIN";
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -48,6 +50,8 @@ export function SettingsPage() {
       </Card>
 
       {whatsapp.data?.is_platform_admin && whatsapp.data.enabled && <WhatsAppGatewayCard />}
+
+      {isWorkspaceAdmin && whatsapp.data?.enabled && <WhatsAppGroupsCard available={whatsapp.data.available} />}
 
       <Card>
         <h2 className="text-base font-bold">Aparência</h2>

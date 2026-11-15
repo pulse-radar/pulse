@@ -26,12 +26,14 @@ from app.models.task import (
 )
 from app.models.team import Team, TeamMember
 from app.models.user import PasswordResetToken, User, WhatsAppVerification
+from app.models.whatsapp import WhatsAppGroupLink
 
 __all__ = [
     "Base",
     "User",
     "PasswordResetToken",
     "WhatsAppVerification",
+    "WhatsAppGroupLink",
     "Organization",
     "Membership",
     "Team",

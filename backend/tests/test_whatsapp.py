@@ -9,7 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1 import whatsapp as whatsapp_api
 from app.core.config import Settings, get_settings
-from app.integrations.whatsapp.base import WhatsAppDeliveryResult, WhatsAppGateway, WhatsAppGatewayStatus
+from app.integrations.whatsapp.base import (
+    WhatsAppDeliveryResult,
+    WhatsAppGateway,
+    WhatsAppGatewayStatus,
+    WhatsAppGroup,
+    WhatsAppGroupError,
+)
 from app.integrations.whatsapp.registry import reset_whatsapp_gateway, set_whatsapp_gateway
 from app.models.notification import NotificationDelivery
 from app.services.whatsapp import mask_phone, normalize_phone, process_whatsapp_deliveries
@@ -26,6 +32,8 @@ class FakeGateway(WhatsAppGateway):
         self.sent: list[tuple[str, str]] = []
         self.fail_with: WhatsAppDeliveryResult | None = None
         self.paired = False
+        self.joined: list[str] = []
+        self.left: list[str] = []
 
     def status(self) -> WhatsAppGatewayStatus:
         qr = "2@fake-qr" if self.state == "pairing" else None
@@ -43,6 +51,15 @@ class FakeGateway(WhatsAppGateway):
 
     async def logout(self) -> None:
         self.state = "idle"
+
+    async def join_group(self, invite: str) -> WhatsAppGroup:
+        if "revogado" in invite:
+            raise WhatsAppGroupError("Link de convite inválido ou revogado.")
+        self.joined.append(invite)
+        return WhatsAppGroup(jid="120363000000000001@g.us", name="Equipe Comercial")
+
+    async def leave_group(self, jid: str) -> None:
+        self.left.append(jid)
 
 
 @pytest.fixture
@@ -85,7 +102,14 @@ def test_normalize_phone_defaults_to_brazil_and_rejects_garbage() -> None:
 async def test_verification_flow_enables_channel(client: AsyncClient, gateway: FakeGateway) -> None:
     tokens = await _register(client, "zap@pulse.dev")
     me = (await client.get("/api/v1/whatsapp/me", headers=_h(tokens))).json()
-    assert me == {"enabled": True, "available": True, "phone": None, "verified": False, "is_platform_admin": False}
+    assert me == {
+        "enabled": True,
+        "available": True,
+        "phone": None,
+        "verified": False,
+        "is_platform_admin": False,
+        "individual_allowed": True,
+    }
 
     # Cannot opt in before confirming a number
     denied = await client.put("/api/v1/notifications/preferences", json={"whatsapp_enabled": True}, headers=_h(tokens))

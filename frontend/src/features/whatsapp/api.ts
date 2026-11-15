@@ -8,6 +8,7 @@ export interface WhatsAppMe {
   phone: string | null;
   verified: boolean;
   is_platform_admin: boolean;
+  individual_allowed: boolean;
 }
 
 export type GatewayState = "disabled" | "idle" | "connecting" | "pairing" | "connected" | "logged_out" | "error";
@@ -95,5 +96,74 @@ export function useGatewayTest() {
   return useMutation({
     mutationFn: (phone: string) =>
       apiRequest<{ status: string }>("/api/v1/whatsapp/admin/test", { method: "POST", body: JSON.stringify({ phone }) }),
+  });
+}
+
+// ---------------------------------------------------------------- groups
+export type GroupTargetType = "TEAM" | "PROJECT";
+
+export interface WhatsAppGroupLink {
+  id: string;
+  target_type: GroupTargetType;
+  target_id: string;
+  target_name: string | null;
+  group_name: string;
+  enabled: boolean;
+  digest_hour: number;
+  digest_minute: number;
+  weekdays_only: boolean;
+  timezone: string;
+  last_digest_on: string | null;
+  last_error: string | null;
+}
+
+export interface GroupLinkCreate {
+  target_type: GroupTargetType;
+  target_id: string;
+  invite_link: string;
+  digest_hour: number;
+  digest_minute: number;
+  weekdays_only: boolean;
+}
+
+const GROUPS_KEY = ["whatsapp", "groups"] as const;
+
+export function useWhatsAppGroups(enabled: boolean) {
+  return useQuery({
+    queryKey: GROUPS_KEY,
+    queryFn: () => apiRequest<WhatsAppGroupLink[]>("/api/v1/whatsapp/groups"),
+    enabled,
+  });
+}
+
+export function useLinkWhatsAppGroup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: GroupLinkCreate) =>
+      apiRequest<WhatsAppGroupLink>("/api/v1/whatsapp/groups", { method: "POST", body: JSON.stringify(payload) }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: GROUPS_KEY }),
+  });
+}
+
+export function useUpdateWhatsAppGroup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }: { id: string } & Partial<Pick<WhatsAppGroupLink, "enabled" | "digest_hour" | "digest_minute" | "weekdays_only">>) =>
+      apiRequest<WhatsAppGroupLink>(`/api/v1/whatsapp/groups/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: GROUPS_KEY }),
+  });
+}
+
+export function useUnlinkWhatsAppGroup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<void>(`/api/v1/whatsapp/groups/${id}`, { method: "DELETE" }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: GROUPS_KEY }),
+  });
+}
+
+export function useSendGroupDigestNow() {
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<{ status: string }>(`/api/v1/whatsapp/groups/${id}/send-now`, { method: "POST" }),
   });
 }

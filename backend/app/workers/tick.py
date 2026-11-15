@@ -57,9 +57,16 @@ async def _send_whatsapp() -> dict | None:
     gateway = get_whatsapp_gateway()
     if gateway is None:
         return None
+    from app.core.config import get_settings
+    from app.services.whatsapp_groups import process_group_digests
+
     async with async_session_factory() as session:
         async with session.begin():
-            return await process_whatsapp_deliveries(session, gateway)
+            individual = await process_whatsapp_deliveries(session, gateway)
+    async with async_session_factory() as session:
+        async with session.begin():
+            groups = await process_group_digests(session, gateway, frontend_url=get_settings().frontend_url)
+    return {"individual": individual, "groups": groups}
 
 
 async def run_tick(budget_seconds: float = 25.0) -> dict:

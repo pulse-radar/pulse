@@ -13,6 +13,7 @@ const me = (over: Record<string, unknown> = {}) => ({
   phone: null,
   verified: false,
   is_platform_admin: false,
+  individual_allowed: true,
   ...over,
 });
 
@@ -94,5 +95,64 @@ describe("WhatsAppGatewayCard", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Conectar WhatsApp/ }));
     expect(await screen.findByAltText("QR Code para conectar o WhatsApp")).toBeTruthy();
     expect(screen.getByText("Aguardando leitura do QR")).toBeTruthy();
+  });
+});
+
+describe("WhatsApp for workspace members", () => {
+  it("tells non-admin members that reminders come through the group", async () => {
+    const { WhatsAppChannel: Channel } = await import("./WhatsAppChannel");
+    mockFetch({ "GET /api/v1/whatsapp/me": () => me({ individual_allowed: false }) });
+    renderWithProviders(<Channel enabled={false} />);
+    expect(await screen.findByText(/chegam pelo grupo do seu time ou projeto/)).toBeTruthy();
+    expect(screen.queryByLabelText("Seu número de WhatsApp")).toBeNull();
+  });
+});
+
+describe("WhatsAppGroupsCard", () => {
+  it("links a team group with the invite link and lists it", async () => {
+    const { WhatsAppGroupsCard } = await import("./WhatsAppGroupsCard");
+    const linked: unknown[] = [];
+    const calls = mockFetch({
+      "GET /api/v1/whatsapp/groups": () => linked,
+      "POST /api/v1/whatsapp/groups": (c) => {
+        const g = {
+          id: "g1",
+          target_type: "TEAM",
+          target_id: "t1",
+          target_name: "Comercial",
+          group_name: "Equipe Comercial",
+          enabled: true,
+          digest_hour: 8,
+          digest_minute: 30,
+          weekdays_only: true,
+          timezone: "America/Sao_Paulo",
+          last_digest_on: null,
+          last_error: null,
+          ...(c.body as object),
+        };
+        linked.push(g);
+        return g;
+      },
+      "GET /api/v1/teams": () => [{ id: "t1", name: "Comercial" }],
+    });
+    renderWithProviders(<WhatsAppGroupsCard available />);
+    expect(await screen.findByText("Nenhum grupo conectado ainda.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Conectar grupo/ }));
+    await userEvent.selectOptions(await screen.findByLabelText("Qual time"), "t1");
+    await userEvent.type(screen.getByLabelText("Link de convite do grupo"), "https://chat.whatsapp.com/AbCdEfGhIj12345");
+    const time = screen.getByLabelText("Horário do resumo");
+    await userEvent.clear(time);
+    await userEvent.type(time, "08:30");
+    const submit = screen.getAllByRole("button", { name: /Conectar grupo/ }).at(-1)!;
+    await userEvent.click(submit);
+    expect(await screen.findByText(/Grupo “Equipe Comercial” · resumo às 08:30/)).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      target_type: "TEAM",
+      target_id: "t1",
+      invite_link: "https://chat.whatsapp.com/AbCdEfGhIj12345",
+      digest_hour: 8,
+      digest_minute: 30,
+      weekdays_only: true,
+    });
   });
 });

@@ -167,6 +167,14 @@ class NotificationService:
         data = payload.model_dump(exclude_unset=True)
         if data.get("whatsapp_enabled"):
             user_obj = await self.session.scalar(select(User).where(User.id == user_id))
+            from app.services.whatsapp import has_individual_role
+
+            if not await has_individual_role(self.session, user_id, self.organization_id):
+                raise PulseError(
+                    code="WHATSAPP_ADMINS_ONLY",
+                    message="Lembretes individuais no WhatsApp são para administradores.",
+                    status_code=403,
+                )
             if user_obj is None or not user_obj.whatsapp_phone or user_obj.whatsapp_verified_at is None:
                 raise PulseError(
                     code="WHATSAPP_NOT_VERIFIED",

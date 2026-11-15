@@ -174,3 +174,12 @@ Segurança e limites:
 - O schema `whatsapp_session` não é acessível pela Data API do Supabase (`anon`/`authenticated`);
   ao conectar, a API ainda ativa RLS em qualquer tabela `whatsmeow_*` criada por engano em `public`.
 - Use um chip dedicado: contas que enviam em massa podem ser bloqueadas pelo WhatsApp.
+
+### Grupos e quem recebe o quê
+
+- **Mensagens individuais** (lembretes de prazo e novas atribuições) só vão para **donos e
+  administradores** do espaço de trabalho, depois de confirmarem o número.
+- **Grupos**: em **Configurações → Grupos do WhatsApp**, um administrador liga um grupo a um
+  **time** ou **projeto** colando o link de convite do grupo (o número do PULSE entra sozinho).
+  O grupo recebe um **resumo diário** no horário escolhido (padrão: dias úteis): atrasadas,
+  vencem hoje e próximos 3 dias. Há também o botão "Enviar resumo agora".

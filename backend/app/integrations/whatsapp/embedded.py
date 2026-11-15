@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import sys
 import time
 import types
@@ -26,7 +27,23 @@ from app.integrations.whatsapp.base import (
     WhatsAppDeliveryResult,
     WhatsAppGateway,
     WhatsAppGatewayStatus,
+    WhatsAppGroup,
+    WhatsAppGroupError,
+    is_group_jid,
 )
+
+INVITE_RE = re.compile(r"(?:https?://)?chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9]{10,40})")
+
+
+def invite_code(invite: str) -> str:
+    """Accept a full chat.whatsapp.com link or the bare code."""
+    invite = invite.strip()
+    m = INVITE_RE.search(invite)
+    if m:
+        return m.group(1)
+    if re.fullmatch(r"[A-Za-z0-9]{10,40}", invite):
+        return invite
+    raise WhatsAppGroupError("Link de convite do grupo inválido.")
 
 logger = logging.getLogger("pulse.whatsapp")
 
@@ -253,6 +270,11 @@ class EmbeddedWhatsAppGateway(WhatsAppGateway):
                 await asyncio.sleep(wait)
             try:
                 jid = self._jid_cache.get(phone)
+                if jid is None and is_group_jid(phone):
+                    from neonize.utils.jid import build_jid
+
+                    jid = build_jid(phone.split("@", 1)[0], "g.us")
+                    self._jid_cache[phone] = jid
                 if jid is None:
                     found = await client.is_on_whatsapp(phone)
                     match = next((r for r in found if r.IsIn), None)
@@ -269,3 +291,40 @@ class EmbeddedWhatsAppGateway(WhatsAppGateway):
                 return WhatsAppDeliveryResult(False, self.name, error=str(exc)[:300])
             finally:
                 self._last_send = time.monotonic()
+
+    # ------------------------------------------------------------------ groups
+    async def join_group(self, invite: str) -> WhatsAppGroup:
+        client = self._client
+        if client is None or self._state != "connected":
+            raise WhatsAppGroupError("O WhatsApp do PULSE não está conectado.")
+        code = invite_code(invite)
+        try:
+            info = await client.get_group_info_from_link(code)
+        except Exception as exc:  # noqa: BLE001
+            raise WhatsAppGroupError("Link de convite inválido ou revogado.") from exc
+        jid_str = f"{info.JID.User}@g.us"
+        name = (info.GroupName.Name or "Grupo").strip()[:200]
+        try:
+            await client.join_group_with_link(code)
+        except Exception as exc:  # noqa: BLE001
+            text_ = str(exc).lower()
+            if "already" in text_ or "conflict" in text_ or "409" in text_:
+                pass  # the PULSE number is already in the group
+            elif "approval" in text_ or "pending" in text_:
+                raise WhatsAppGroupError(
+                    "O grupo exige aprovação de entrada. Aprove o número do PULSE no grupo e tente de novo."
+                ) from exc
+            else:
+                raise WhatsAppGroupError(f"Não foi possível entrar no grupo: {exc}"[:300]) from exc
+        return WhatsAppGroup(jid=jid_str, name=name)
+
+    async def leave_group(self, jid: str) -> None:
+        client = self._client
+        if client is None or self._state != "connected" or not is_group_jid(jid):
+            return
+        from neonize.utils.jid import build_jid
+
+        try:
+            await client.leave_group(build_jid(jid.split("@", 1)[0], "g.us"))
+        except Exception:  # noqa: BLE001
+            logger.warning("Could not leave WhatsApp group")
