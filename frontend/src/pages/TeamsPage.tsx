@@ -2,6 +2,9 @@ import {
   Check,
   Copy,
   Mail,
+  MessageCircle,
+  Pencil,
+  Phone,
   Plus,
   Shield,
   Trash2,
@@ -24,8 +27,20 @@ import {
   useTeams,
   useUpdateMemberRole,
 } from "@/features/teams/api";
+import { MemberEditModal, WhatsAppStatusBadge } from "@/features/teams/MemberEditModal";
+import type { OrganizationMember } from "@/features/tasks/types";
 import { ApiError } from "@/shared/lib/api-client";
-import { Button, Card, EmptyState, Input, Skeleton, useToast } from "@/shared/ui";
+import { Button, Card, EmptyState, Input, Skeleton, UserAvatar, useToast } from "@/shared/ui";
+
+const ROLE_LABEL: Record<string, string> = { OWNER: "Dono", ADMIN: "Administrador", MEMBER: "Membro", VIEWER: "Leitor" };
+
+function formatPhoneDisplay(digits: string) {
+  if (digits.includes("•")) return digits;
+  const d = digits.startsWith("55") && digits.length >= 12 ? digits.slice(2) : digits;
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `+${digits}`;
+}
 
 export function TeamsPage() {
   const { user, organization } = useAuth();
@@ -46,6 +61,7 @@ export function TeamsPage() {
   const createInvitation = useCreateInvitation();
   const revokeInvitation = useRevokeInvitation();
 
+  const [editing, setEditing] = useState<OrganizationMember | null>(null);
   const [teamName, setTeamName] = useState("");
   const [teamDesc, setTeamDesc] = useState("");
   const [showTeamForm, setShowTeamForm] = useState(false);
@@ -214,8 +230,9 @@ export function TeamsPage() {
                       {team.members.map((tm) => (
                         <span
                           key={tm.user_id}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] py-0.5 pl-0.5 pr-2.5 text-xs text-[var(--text-primary)]"
                         >
+                          <UserAvatar name={tm.full_name} url={tm.avatar_url} size={22} />
                           {tm.full_name}
                           {isAdmin && (
                             <button
@@ -270,49 +287,85 @@ export function TeamsPage() {
         <h2 className="text-base font-semibold text-[var(--text-primary)]">
           Membros da organização
         </h2>
-        <Card className="divide-y divide-[var(--border-subtle)]">
-          {membersQuery.data?.map((m) => (
-            <div key={m.user_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--text-primary)]">
-                  {m.full_name} {m.user_id === user?.id && <span className="text-xs text-[var(--text-muted)]">(você)</span>}
-                </p>
-                <p className="text-xs text-[var(--text-secondary)]">{m.email}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {isOwner && m.user_id !== user?.id ? (
-                  <select
-                    value={m.role}
-                    onChange={(e) =>
-                      updateMemberRole.mutate(
-                        { userId: m.user_id, role: e.target.value },
-                        {
-                          onSuccess: () => toast({ type: "success", title: "Papel atualizado" }),
-                          onError: (err) =>
-                            toast({
-                              type: "error",
-                              title: "Erro ao atualizar papel",
-                              description: err instanceof ApiError ? err.message : "Erro.",
-                            }),
-                        },
-                      )
-                    }
-                    className="h-8 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-primary)]"
-                  >
-                    <option value="ADMIN">ADMIN</option>
-                    <option value="MEMBER">MEMBER</option>
-                    <option value="VIEWER">VIEWER</option>
-                  </select>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] bg-[var(--bg-surface-muted)] px-2 py-0.5 font-mono text-xs font-medium text-[var(--text-secondary)]">
-                    <Shield className="h-3 w-3" />
-                    {m.role}
-                  </span>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {membersQuery.data?.map((m) => {
+            const isMe = m.user_id === user?.id;
+            const canEdit = isAdmin || isMe;
+            return (
+              <Card key={m.user_id} className="flex flex-col gap-3 p-4">
+                <div className="flex items-start gap-3">
+                  <UserAvatar name={m.full_name} url={m.avatar_url} size={48} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {m.full_name} {isMe && <span className="text-xs font-normal text-[var(--text-muted)]">(você)</span>}
+                    </p>
+                    <p className="truncate text-xs text-[var(--text-secondary)]">{m.department || "Sem setor"}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {isOwner && !isMe ? (
+                        <select
+                          value={m.role}
+                          aria-label={`Papel de ${m.full_name}`}
+                          onChange={(e) =>
+                            updateMemberRole.mutate(
+                              { userId: m.user_id, role: e.target.value },
+                              {
+                                onSuccess: () => toast({ type: "success", title: "Papel atualizado" }),
+                                onError: (err) =>
+                                  toast({
+                                    type: "error",
+                                    title: "Erro ao atualizar papel",
+                                    description: err instanceof ApiError ? err.message : "Erro.",
+                                  }),
+                              },
+                            )
+                          }
+                          className="h-7 rounded-[var(--radius-xs)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 text-[11px] font-medium text-[var(--text-primary)]"
+                        >
+                          <option value="ADMIN">Administrador</option>
+                          <option value="MEMBER">Membro</option>
+                          <option value="VIEWER">Leitor</option>
+                        </select>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                          <Shield className="h-3 w-3" aria-hidden="true" />
+                          {ROLE_LABEL[m.role] ?? m.role}
+                        </span>
+                      )}
+                      <WhatsAppStatusBadge status={m.whatsapp_status} />
+                    </div>
+                  </div>
+                </div>
+                <dl className="space-y-1 text-xs text-[var(--text-secondary)]">
+                  <div className="flex items-center gap-2">
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    <dt className="sr-only">E-mail</dt>
+                    <dd className="truncate">{m.email}</dd>
+                  </div>
+                  {m.phone && (
+                    <div className="flex items-center gap-2">
+                      <Phone className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                      <dt className="sr-only">Telefone</dt>
+                      <dd className="truncate">{formatPhoneDisplay(m.phone)}</dd>
+                    </div>
+                  )}
+                  {m.whatsapp && (
+                    <div className="flex items-center gap-2">
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
+                      <dt className="sr-only">WhatsApp</dt>
+                      <dd className="truncate">{formatPhoneDisplay(m.whatsapp)}</dd>
+                    </div>
+                  )}
+                </dl>
+                {canEdit && (
+                  <Button type="button" size="sm" variant="secondary" className="mt-auto" onClick={() => setEditing(m)}>
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    Editar
+                  </Button>
                 )}
-              </div>
-            </div>
-          ))}
-        </Card>
+              </Card>
+            );
+          })}
+        </div>
       </section>
 
       {/* Invitations */}
@@ -404,7 +457,15 @@ export function TeamsPage() {
           )}
         </section>
       )}
+
+      {editing && (
+        <MemberEditModal
+          member={editing}
+          isSelf={editing.user_id === user?.id}
+          isAdmin={isAdmin}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
-

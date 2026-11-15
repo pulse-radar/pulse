@@ -1,17 +1,68 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthContext, get_current_auth, require_roles
 from app.core.database import get_db_session
 from app.core.exceptions import ConflictError, NotFoundError
 from app.domain.enums import MembershipRole
+from app.integrations.storage.local import get_storage_provider
+from app.integrations.whatsapp.registry import get_whatsapp_gateway
+from app.models.organization import Membership
+from app.models.user import User, WhatsAppVerification
 from app.repositories.audit import ActivityLogRepository
 from app.repositories.organization import MembershipRepository
-from app.schemas.organization import MemberRoleUpdateRequest, OrganizationMemberResponse
+from app.schemas.organization import (
+    MemberProfileUpdate,
+    MemberProfileUpdated,
+    MemberRoleUpdateRequest,
+    OrganizationMemberResponse,
+)
+from app.services.member_profile import ADMIN_ROLES, AVATAR_MAX_BYTES, MemberProfileService
+from app.services.whatsapp import mask_phone
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
+
+
+async def _pending_reply_users(session: AsyncSession, user_ids: list[UUID]) -> set[UUID]:
+    if not user_ids:
+        return set()
+    rows = await session.execute(
+        select(WhatsAppVerification.user_id).where(
+            WhatsAppVerification.user_id.in_(user_ids),
+            WhatsAppVerification.method == "REPLY",
+            WhatsAppVerification.used_at.is_(None),
+            WhatsAppVerification.expires_at > datetime.now(UTC),
+        )
+    )
+    return {r[0] for r in rows}
+
+
+def _member_out(
+    user: User, membership: Membership, auth: AuthContext, pending: set[UUID]
+) -> OrganizationMemberResponse:
+    confirmed = bool(user.whatsapp_phone) and user.whatsapp_verified_at is not None
+    sees_full = auth.role in ADMIN_ROLES or auth.user.id == user.id
+    whatsapp = user.whatsapp_phone if confirmed else None
+    return OrganizationMemberResponse(
+        user_id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        role=membership.role,
+        avatar_url=user.avatar_url,
+        phone=user.phone if sees_full else mask_phone(user.phone),
+        department=membership.department,
+        whatsapp=whatsapp if sees_full else mask_phone(whatsapp),
+        whatsapp_status="confirmed" if confirmed else ("pending" if user.id in pending else "none"),
+    )
+
+
+async def _one(session: AsyncSession, auth: AuthContext, user_id: UUID) -> OrganizationMemberResponse:
+    user, membership = await MemberProfileService(session, auth.organization.id).member(user_id)
+    return _member_out(user, membership, auth, await _pending_reply_users(session, [user_id]))
 
 
 @router.get("/members", response_model=list[OrganizationMemberResponse])
@@ -20,16 +71,60 @@ async def list_organization_members(
     session: AsyncSession = Depends(get_db_session),
 ) -> list[OrganizationMemberResponse]:
     rows = await MembershipRepository(session).list_organization_members(auth.organization.id)
-    return [
-        OrganizationMemberResponse(
-            user_id=user.id,
-            full_name=user.full_name,
-            email=user.email,
-            role=membership.role,
-            avatar_url=user.avatar_url,
-        )
-        for user, membership in rows
-    ]
+    pending = await _pending_reply_users(session, [u.id for u, _ in rows])
+    return [_member_out(user, membership, auth, pending) for user, membership in rows]
+
+
+@router.patch("/members/{user_id}/profile", response_model=MemberProfileUpdated)
+async def update_member_profile(
+    user_id: UUID,
+    payload: MemberProfileUpdate,
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
+) -> MemberProfileUpdated:
+    svc = MemberProfileService(session, auth.organization.id, get_whatsapp_gateway())
+    result = await svc.update(
+        actor=auth.user, actor_role=auth.role, target_id=user_id, **payload.model_dump(exclude_unset=True)
+    )
+    return MemberProfileUpdated(member=await _one(session, auth, user_id), invite_sent=result["invite_sent"])
+
+
+@router.post("/members/{user_id}/whatsapp/resend")
+async def resend_member_whatsapp_invite(
+    user_id: UUID,
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    sent = await MemberProfileService(session, auth.organization.id, get_whatsapp_gateway()).resend_invite(
+        auth.user, auth.role, user_id
+    )
+    return {"invite_sent": sent}
+
+
+@router.post("/members/{user_id}/avatar", response_model=OrganizationMemberResponse)
+async def upload_member_avatar(
+    user_id: UUID,
+    file: UploadFile = File(...),
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
+) -> OrganizationMemberResponse:
+    raw = await file.read(AVATAR_MAX_BYTES + 1)
+    await MemberProfileService(session, auth.organization.id).set_avatar(
+        actor_id=auth.user.id, actor_role=auth.role, target_id=user_id, raw=raw, storage=get_storage_provider()
+    )
+    return await _one(session, auth, user_id)
+
+
+@router.delete("/members/{user_id}/avatar", response_model=OrganizationMemberResponse)
+async def delete_member_avatar(
+    user_id: UUID,
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
+) -> OrganizationMemberResponse:
+    await MemberProfileService(session, auth.organization.id).remove_avatar(
+        actor_id=auth.user.id, actor_role=auth.role, target_id=user_id, storage=get_storage_provider()
+    )
+    return await _one(session, auth, user_id)
 
 
 @router.patch("/members/{user_id}/role", response_model=OrganizationMemberResponse)
@@ -60,15 +155,4 @@ async def update_member_role(
         action="MEMBER_ROLE_UPDATED",
         metadata_json={"target_user_id": str(user_id), "role": payload.role.value},
     )
-    rows = await repo.list_organization_members(auth.organization.id)
-    for user, m in rows:
-        if user.id == user_id:
-            return OrganizationMemberResponse(
-                user_id=user.id,
-                full_name=user.full_name,
-                email=user.email,
-                role=m.role,
-                avatar_url=user.avatar_url,
-            )
-    raise NotFoundError(code="MEMBER_NOT_FOUND", message="Organization member not found.")
-
+    return await _one(session, auth, user_id)

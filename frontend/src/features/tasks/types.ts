@@ -124,6 +124,10 @@ export interface OrganizationMember {
   email: string;
   role: string;
   avatar_url: string | null;
+  phone?: string | null;
+  department?: string | null;
+  whatsapp?: string | null;
+  whatsapp_status?: "none" | "pending" | "confirmed";
 }
 
 export interface TaskCreatePayload {

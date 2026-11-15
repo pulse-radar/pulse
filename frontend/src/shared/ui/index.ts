@@ -8,3 +8,4 @@ export * from "./ThemeToggle";
 export * from "./Toast";
 
 export * from "./CountUp";
+export * from "./UserAvatar";

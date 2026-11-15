@@ -26,8 +26,9 @@ DELIVERY_MAX_ATTEMPTS = 5
 DELIVERY_MAX_AGE = timedelta(hours=24)
 PROVIDER_NAME = "whatsapp"
 
-# Individual WhatsApp messages are for workspace owners/admins; members get the group digest.
-INDIVIDUAL_ROLES = frozenset({"OWNER", "ADMIN"})
+# Individual WhatsApp messages (own reminders, creating own tasks): everyone except read-only
+# viewers. Members are usually registered by an admin and confirm by answering "SIM".
+INDIVIDUAL_ROLES = frozenset({"OWNER", "ADMIN", "MEMBER"})
 
 
 async def has_individual_role(session: AsyncSession, user_id, organization_id) -> bool:
@@ -92,7 +93,7 @@ class WhatsAppService:
         if role is not None and role not in INDIVIDUAL_ROLES:
             raise PulseError(
                 code="WHATSAPP_ADMINS_ONLY",
-                message="Lembretes individuais no WhatsApp são para administradores. A equipe recebe pelo grupo.",
+                message="Seu acesso é somente leitura: os lembretes chegam pelo grupo da equipe.",
                 status_code=403,
             )
         phone = normalize_phone(raw_phone)

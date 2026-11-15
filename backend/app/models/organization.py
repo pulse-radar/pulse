@@ -49,6 +49,8 @@ class Membership(UUIDMixin, TimestampMixin, Base):
         nullable=False,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Sector/department of the person in this workspace (e.g. "Comercial").
+    department: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="memberships")  # noqa: F821
     organization: Mapped["Organization"] = relationship(back_populates="memberships")

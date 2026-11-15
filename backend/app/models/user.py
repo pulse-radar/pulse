@@ -17,6 +17,9 @@ class User(UUIDMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Private object-storage key of the profile photo (served by /users/{id}/avatar).
+    avatar_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     timezone: Mapped[str] = mapped_column(
         String(64), default="America/Sao_Paulo", nullable=False
     )
@@ -63,3 +66,9 @@ class WhatsAppVerification(UUIDMixin, TimestampMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # CODE: the user typed a 6-digit code. REPLY: an admin registered the number and the
+    # person confirms by answering "SIM" on WhatsApp.
+    method: Mapped[str] = mapped_column(String(8), default="CODE", nullable=False)
+    organization_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
+    )

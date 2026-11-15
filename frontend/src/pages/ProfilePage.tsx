@@ -1,11 +1,13 @@
-import { BellRing, ChevronRight, LogOut, Mail, ShieldCheck } from "lucide-react";
+import { BellRing, ChevronRight, LogOut, Mail, Pencil, ShieldCheck } from "lucide-react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
 import { WhatsAppChannel } from "@/features/whatsapp/WhatsAppChannel";
 import { useNotificationPreferences } from "@/features/notifications/api";
-import { initials } from "@/layouts/AppShell";
-import { Button, Card, ThemeToggle } from "@/shared/ui";
+import { useOrganizationMembers } from "@/features/tasks/api";
+import { MemberEditModal } from "@/features/teams/MemberEditModal";
+import { Button, Card, ThemeToggle, UserAvatar } from "@/shared/ui";
 
 const ROLE_LABEL: Record<string, string> = {
   OWNER: "Dono",
@@ -18,6 +20,9 @@ const ROLE_LABEL: Record<string, string> = {
 export function ProfilePage() {
   const { user, organization, logout } = useAuth();
   const prefs = useNotificationPreferences();
+  const members = useOrganizationMembers();
+  const me = members.data?.find((m) => m.user_id === user?.id);
+  const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -29,18 +34,14 @@ export function ProfilePage() {
     <div className="mx-auto max-w-2xl space-y-5">
       <Card elevated>
         <div className="flex items-center gap-4">
-          <span
-            aria-hidden="true"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[image:var(--accent-gradient)] text-lg font-bold text-white shadow-[var(--accent-glow)]"
-          >
-            {initials(user?.full_name)}
-          </span>
+          <UserAvatar name={me?.full_name ?? user?.full_name} url={me?.avatar_url ?? user?.avatar_url} size={56} />
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-bold">{user?.full_name}</h2>
+            <h2 className="truncate text-lg font-bold">{me?.full_name ?? user?.full_name}</h2>
             <p className="flex items-center gap-1.5 truncate text-sm text-[var(--text-secondary)]">
               <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               {user?.email}
             </p>
+            {me?.department && <p className="text-xs text-[var(--text-secondary)]">{me.department}</p>}
             {organization && (
               <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -48,8 +49,15 @@ export function ProfilePage() {
               </p>
             )}
           </div>
+          {me && (
+            <Button type="button" size="sm" variant="secondary" className="ml-auto shrink-0" onClick={() => setEditing(true)}>
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              Editar
+            </Button>
+          )}
         </div>
       </Card>
+      {editing && me && <MemberEditModal member={me} isSelf isAdmin={false} onClose={() => setEditing(false)} />}
 
       <Card>
         <h2 className="text-base font-bold">Aparência</h2>

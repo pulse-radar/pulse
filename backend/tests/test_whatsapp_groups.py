@@ -156,7 +156,7 @@ async def test_project_group_and_tenant_isolation(client: AsyncClient, gateway) 
 
 
 @pytest.mark.asyncio
-async def test_individual_whatsapp_is_admins_only(
+async def test_individual_whatsapp_not_for_viewers(
     client: AsyncClient, db_session: AsyncSession, gateway: FakeGateway
 ) -> None:
     owner = await _register(client, "dona@pulse.dev", "Org Dona")
@@ -165,10 +165,10 @@ async def test_individual_whatsapp_is_admins_only(
     await client.post("/api/v1/whatsapp/me/phone", json={"phone": "11987654321"}, headers=_h(member))
     await client.post("/api/v1/whatsapp/me/verify", json={"code": _last_code(gateway)}, headers=_h(member))
 
-    # ...and is a plain MEMBER in the owner's workspace.
+    # ...and is a read-only VIEWER in the owner's workspace.
     owner_org = UUID(owner["organization"]["id"])
     member_id = UUID(member["user"]["id"])
-    db_session.add(Membership(user_id=member_id, organization_id=owner_org, role="MEMBER", is_active=True))
+    db_session.add(Membership(user_id=member_id, organization_id=owner_org, role="VIEWER", is_active=True))
     await db_session.flush()
 
     queued = await enqueue_whatsapp_delivery(
@@ -191,7 +191,7 @@ async def test_individual_whatsapp_is_admins_only(
         idempotency_key="k-admin",
     )
     rows = (await db_session.execute(select(Membership).where(Membership.user_id == member_id))).scalars().all()
-    assert {r.role for r in rows} == {"OWNER", "MEMBER"}
+    assert {r.role for r in rows} == {"OWNER", "VIEWER"}
 
 
 @pytest.mark.asyncio

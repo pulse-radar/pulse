@@ -148,3 +148,57 @@ export function useAcceptInvitation() {
       }),
   });
 }
+
+// --- Member profile (name, phone, department, WhatsApp, photo) ---
+
+export interface MemberProfilePayload {
+  full_name?: string;
+  phone?: string;
+  department?: string;
+  whatsapp?: string;
+}
+
+function useMemberMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["organization", "members"] });
+      void queryClient.invalidateQueries({ queryKey: ["teams"] });
+    },
+  });
+}
+
+export function useUpdateMemberProfile() {
+  return useMemberMutation(({ userId, payload }: { userId: string; payload: MemberProfilePayload }) =>
+    apiRequest<{ member: OrganizationMember; invite_sent: boolean | null }>(
+      `/api/v1/organizations/members/${userId}/profile`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    ),
+  );
+}
+
+export function useUploadMemberAvatar() {
+  return useMemberMutation(({ userId, file }: { userId: string; file: File }) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiRequest<OrganizationMember>(`/api/v1/organizations/members/${userId}/avatar`, {
+      method: "POST",
+      body: form,
+    });
+  });
+}
+
+export function useRemoveMemberAvatar() {
+  return useMemberMutation((userId: string) =>
+    apiRequest<OrganizationMember>(`/api/v1/organizations/members/${userId}/avatar`, { method: "DELETE" }),
+  );
+}
+
+export function useResendMemberWhatsApp() {
+  return useMemberMutation((userId: string) =>
+    apiRequest<{ invite_sent: boolean }>(`/api/v1/organizations/members/${userId}/whatsapp/resend`, {
+      method: "POST",
+    }),
+  );
+}

@@ -25,7 +25,8 @@ import { PulseMark } from "@/features/auth/PulseLogo";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { CreateTaskModal } from "@/features/tasks/CreateTaskModal";
 import { cn } from "@/shared/lib/cn";
-import { Button, ThemeToggle } from "@/shared/ui";
+import { useOrganizationMembers } from "@/features/tasks/api";
+import { Button, ThemeToggle, UserAvatar } from "@/shared/ui";
 
 import { CommandPalette } from "./CommandPalette";
 
@@ -113,15 +114,10 @@ export function initials(name: string | undefined | null): string {
 }
 
 function Avatar({ name, size = 36 }: { name?: string | null; size?: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-[image:var(--accent-gradient)] font-semibold text-white shadow-[0_0_0_2px_var(--bg-surface)]"
-      style={{ width: size, height: size, fontSize: size * 0.36 }}
-    >
-      {initials(name)}
-    </span>
-  );
+  const { user } = useAuth();
+  const members = useOrganizationMembers();
+  const url = members.data?.find((m) => m.user_id === user?.id)?.avatar_url ?? user?.avatar_url;
+  return <UserAvatar name={name} url={url} size={size} />;
 }
 
 /** Sidebar link with an animated "active pill" that slides between items. */

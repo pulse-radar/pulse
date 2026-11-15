@@ -49,8 +49,8 @@ export function WhatsAppChannel({ enabled }: { enabled: boolean }) {
   if (!data.individual_allowed) {
     return shell(
       <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-        Neste espaço, os lembretes no WhatsApp chegam pelo grupo do seu time ou projeto. Mensagens individuais são
-        para administradores.
+        Seu acesso neste espaço é somente leitura: os lembretes no WhatsApp chegam pelo grupo do seu time ou
+        projeto.
       </p>,
       <span className="text-xs text-[var(--text-muted)]">Pelo grupo</span>,
     );

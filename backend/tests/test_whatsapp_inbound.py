@@ -120,14 +120,14 @@ async def test_strangers_and_non_admins_are_not_served(
     assert await db_session.scalar(select(func.count(WhatsAppInboundMessage.id))) == 0
 
     tokens = await _verified_admin(client, gateway, "rebaixado@pulse.dev")
-    # Demoted to MEMBER in their only workspace -> no task, polite answer
+    # Demoted to read-only VIEWER in their only workspace -> no task, polite answer
     membership = await db_session.scalar(
         select(Membership).where(Membership.user_id == UUID(tokens["user"]["id"]))
     )
-    membership.role = "MEMBER"
+    membership.role = "VIEWER"
     await db_session.flush()
     res = await svc.handle(phone="5511987654321", message_id="n1", text="amanhã 9h teste")
-    assert res.task_id is None and "não é administrador" in res.reply
+    assert res.task_id is None and "somente leitura" in res.reply
     assert await db_session.scalar(select(func.count(Task.id))) == 0
 
 

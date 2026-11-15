@@ -24,3 +24,4 @@ aiosqlite>=0.20.0
 neonize==0.10.0
 phonenumbers>=8.13
 segno>=1.6
+pillow>=10.0

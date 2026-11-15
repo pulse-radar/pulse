@@ -26,6 +26,8 @@ from app.services.whatsapp_inbound.parser import _fold, parse_task_message
 logger = logging.getLogger("pulse.whatsapp.inbound")
 
 MAX_PER_HOUR = 30
+YES_WORDS = frozenset({"sim", "s", "confirmo", "confirmar", "sim confirmo", "aceito", "ok sim"})
+NO_WORDS = frozenset({"nao", "n", "nao quero", "recuso"})
 UNDO_WINDOW = timedelta(hours=24)
 WEEKDAYS_PT = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 PRIORITY_PT = {"URGENT": "⚡ Urgente", "HIGH": "🔺 Prioridade alta", "LOW": "🔻 Prioridade baixa"}
@@ -125,6 +127,27 @@ class WhatsAppInboundService:
         if seen:
             return InboundResult(None, "DUPLICATE")
 
+        command = re.sub(r"[^a-z ]", "", _fold(text)).strip()
+        if command in YES_WORDS or command in NO_WORDS:
+            from app.services.member_profile import confirm_reply
+
+            confirmed = await confirm_reply(self.session, phone_candidates(phone), accept=command in YES_WORDS)
+            if confirmed is not None:
+                who, org_name = confirmed
+                first = who.full_name.split()[0] if who.full_name else ""
+                if command in YES_WORDS:
+                    reply = (
+                        f"✅ Pronto, {first}! A partir de agora você recebe aqui os lembretes das suas tarefas"
+                        + (f" do *{org_name}*" if org_name else "")
+                        + ".\n\nVocê também pode me mandar tarefas, ex.: _amanhã 9h ligar para o cliente_. "
+                        "Envie *ajuda* para ver os comandos."
+                    )
+                    result = InboundResult(reply, "CONFIRM")
+                else:
+                    result = InboundResult("Tudo bem, não vou enviar mensagens para este número. 👍", "DECLINE")
+                await self._record(message_id, who, None, result)
+                return result
+
         user = await self._find_user(phone)
         if user is None:
             return InboundResult(None, "UNKNOWN")  # strangers: ignore, do not record
@@ -143,7 +166,7 @@ class WhatsAppInboundService:
         workspace = await self._workspace(user)
         if workspace is None:
             result = InboundResult(
-                "Seu número está confirmado, mas você não é administrador de nenhum espaço no PULSE. "
+                "Seu número está confirmado, mas seu acesso no PULSE é somente leitura. "
                 "Peça para um administrador criar as tarefas.",
                 "IGNORED",
             )
@@ -152,8 +175,9 @@ class WhatsAppInboundService:
         org_id, tz_name = workspace
         tz = resolve_zoneinfo(tz_name)
 
-        command = re.sub(r"[^a-z ]", "", _fold(text)).strip()
-        if command in {"ajuda", "help", "menu", "comandos", "oi", "ola"} or not text.strip():
+        if command in YES_WORDS | NO_WORDS:
+            result = InboundResult("Não há nenhuma confirmação pendente para este número. Envie *ajuda*.", "HELP")
+        elif command in {"ajuda", "help", "menu", "comandos", "oi", "ola"} or not text.strip():
             result = InboundResult(HELP_TEXT, "HELP")
         elif command in {"desfazer", "cancelar", "apagar", "desfaz"}:
             result = await self._undo(user, org_id, now)
