@@ -42,7 +42,7 @@ services:
         value: "true"
       - key: COOKIE_SAMESITE
         value: lax
-      # JSON list with the Cloudflare Pages URL(s), e.g. ["https://pulse.pages.dev"]
+      # JSON list with the frontend URL(s), e.g. ["https://pulse.<subdomain>.workers.dev"]
       - key: CORS_ORIGINS
         sync: false
       - key: STORAGE_PROVIDER
@@ -57,7 +57,7 @@ services:
         value: pulse-imports
       - key: IMPORT_INLINE_PROCESSING
         value: "true"
-      # Uploads go through the Cloudflare Pages proxy (100 MB request limit on the free plan).
+      # Uploads go through the Cloudflare Worker proxy (100 MB request limit on the free plan).
       - key: IMPORT_MAX_FILE_BYTES
         value: "10485760"
       - key: AI_PROVIDER

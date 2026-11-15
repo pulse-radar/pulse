@@ -3,8 +3,8 @@
 Arquitetura gratuita:
 
 ```
-Navegador ──▶ Cloudflare Pages (frontend estático)
-                 └── /api/* → Pages Function (frontend/functions/api) — mesmo domínio,
+Navegador ──▶ Cloudflare Worker "pulse" (frontend estático + proxy)
+                 └── /api/* → frontend/worker (proxy) — mesmo domínio,
                           │    cookies de login first-party, sem CORS
                           ▼
               Render Web Service "pulse-api" (FastAPI, plano free)
@@ -16,7 +16,7 @@ Navegador ──▶ Cloudflare Pages (frontend estático)
 - **Workers do PULSE** (lembretes e importação) rodam dentro do serviço do Render: o *tick* (cron do Cloudflare, a cada minuto) processa lembretes, importações e retenção; após um upload/análise, a importação é processada em segundo plano logo depois da resposta (`IMPORT_INLINE_PROCESSING=true`). Tudo continua idempotente (`FOR UPDATE SKIP LOCKED`).
 - O cron também mantém o serviço gratuito do Render acordado (uma instância 24/7 ≈ 720 h, dentro das 750 h/mês gratuitas) e o projeto Supabase ativo.
 - O Cloudflare Workers **não executa** o código Python dos workers; ele só agenda a chamada.
-- Contas necessárias: **Supabase**, **Render** (login com GitHub) e **Cloudflare** (R2 + Pages + Workers).
+- Contas necessárias: **Supabase**, **Render** (login com GitHub) e **Cloudflare** (R2 + Workers).
 
 ---
 
@@ -49,24 +49,31 @@ Navegador ──▶ Cloudflare Pages (frontend estático)
 
    `SECRET_KEY` e `CRON_SECRET` são gerados pelo Render.
 3. Após o deploy: `https://pulse-api.onrender.com/health` → `{"status":"ok"...}`; `/ready` → `database: up` (`redis: down` é esperado).
-4. Se a URL do Render for diferente, ajuste `PULSE_API_ORIGIN` (passo 4) e `PULSE_TICK_URL` em `infra/cloudflare-cron/wrangler.toml`.
+4. Se a URL do Render for diferente, ajuste `PULSE_API_ORIGIN` em `frontend/wrangler.jsonc` e `PULSE_TICK_URL` em `infra/cloudflare-cron/wrangler.toml`.
 
-## 4. Cloudflare Pages (frontend)
+## 4. Cloudflare Workers (frontend)
 
-1. **Workers & Pages → Create → Pages → Connect to Git** → `vhugo4321/pulse`.
-2. Configuração de build:
+O frontend é publicado como **Worker com arquivos estáticos** (o formato que o painel cria em *Workers & Pages → Create*), configurado por `frontend/wrangler.jsonc`:
+
+- `dist/` é servido como arquivos estáticos, com fallback de SPA para `index.html` (`/tasks`, `/import/...`); cabeçalhos de segurança/cache vêm de `frontend/public/_headers`;
+- `/api/*` executa `frontend/worker/index.js`, que encaminha ao Render no mesmo domínio (cookies first-party, sem CORS);
+- só as chamadas `/api` contam na cota de requisições do Worker; arquivos estáticos não.
+
+1. **Workers & Pages → Create → Import a repository** → `vhugo4321/pulse`.
+2. Nome do Worker: **`pulse`** (igual ao `name` de `frontend/wrangler.jsonc`).
+3. Em **Settings → Builds → Build configuration**:
 
 | Campo | Valor |
 | :--- | :--- |
-| Framework preset | Vite (ou *None*) |
 | Root directory | `frontend` |
 | Build command | `npm run build` |
-| Build output directory | `dist` |
-| Variável de ambiente | `PULSE_API_ORIGIN = https://pulse-api.onrender.com` |
+| Deploy command | `npx wrangler deploy` |
+| Production branch | `main` |
 
-   Não defina `VITE_API_URL`: em produção o frontend usa o mesmo domínio, e a Function `frontend/functions/api/[[path]].js` encaminha `/api/*` ao Render.
-3. Depois do deploy, coloque a URL `https://<projeto>.pages.dev` em `CORS_ORIGINS` no Render.
-4. Rotas da SPA (`/tasks`, `/import/...`) funcionam sem configuração: sem `404.html`, o Pages serve `index.html`. Cabeçalhos de segurança/cache vêm de `frontend/public/_headers`.
+4. A URL do Render fica em `PULSE_API_ORIGIN` no `frontend/wrangler.jsonc` (variáveis do painel são sobrescritas pelo arquivo a cada deploy). Não defina `VITE_API_URL`.
+5. Depois do deploy, coloque a URL `https://pulse.<subdominio>.workers.dev` em `CORS_ORIGINS` no Render.
+
+> O mesmo frontend também pode ser publicado como projeto **Pages**: `frontend/functions/api/[[path]].js` usa o mesmo proxy.
 
 ## 5. Cloudflare Workers (agendador)
 
@@ -82,14 +89,14 @@ Verifique em **Workers → pulse-cron → Logs** as linhas `tick -> 200` a cada 
 ## 6. Checklist pós-publicação
 
 - [ ] `/health` e `/ready` do Render respondendo.
-- [ ] Cadastro e login pelo domínio `*.pages.dev` (cookies `HttpOnly`/`Secure` no domínio do Pages).
+- [ ] Cadastro e login pelo domínio `*.workers.dev` (cookies `HttpOnly`/`Secure` no domínio do frontend).
 - [ ] Criar tarefa, ver no Kanban e no calendário.
 - [ ] Importar um texto e um CSV pequeno; conferir a prévia e confirmar.
 - [ ] Logs do `pulse-cron` com `tick -> 200`.
 
 ## Limites do plano gratuito
 
-- **Cloudflare Pages Functions:** 100 mil requisições/dia (cada chamada `/api` conta); corpo de requisição até 100 MB — uploads seguem o limite do PULSE (10 MB).
+- **Cloudflare Workers (frontend):** 100 mil requisições/dia no plano free — só chamadas `/api` contam (arquivos estáticos são ilimitados); corpo de requisição até 100 MB, então uploads seguem o limite do PULSE (10 MB).
 - **Sem Redis:** o logout limpa os cookies, mas um *access token* já emitido continua válido até expirar (30 min); o rate limit horário de importações fica desativado (o limite de jobs ativos por usuário continua). Para habilitar, crie um Redis (ex.: Render Key Value ou Upstash) e defina `REDIS_URL`.
 - Lembretes e importações dependem do cron do Cloudflare; se ele parar, o Render volta a "dormir" após 15 min e o processamento só ocorre em uploads.
 - Deploys no plano free levam alguns minutos e reiniciam a instância (sem perda de dados: estado no Supabase e no R2).
