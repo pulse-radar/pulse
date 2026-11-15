@@ -45,14 +45,14 @@ const PRIORITY_LABELS: Record<TaskPriority, { label: string; className: string }
   },
 };
 
-function formatDueDate(iso: string | null): string | null {
+export function formatDueDate(iso: string | null, hasTime = true): string | null {
   if (!iso) return null;
   const date = new Date(iso);
+  // Date-only deadlines are stored at a neutral wall-clock anchor; never show that time.
   return new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
+    ...(hasTime ? { hour: "2-digit", minute: "2-digit" } : {}),
   }).format(date);
 }
 
@@ -117,7 +117,7 @@ export function TaskCard({
     );
   };
 
-  const formattedDue = formatDueDate(task.due_at);
+  const formattedDue = formatDueDate(task.due_at, task.due_has_time);
   const priorityMeta = PRIORITY_LABELS[task.priority];
 
   return (
