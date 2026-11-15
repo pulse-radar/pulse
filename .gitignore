@@ -41,3 +41,6 @@ redisdata/
 
 # Private import storage (uploaded originals; never commit)
 backend/var/
+
+# Cloudflare Wrangler local state
+.wrangler/
