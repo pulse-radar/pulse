@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Activity, AlertCircle, Eye, EyeOff } from "lucide-react";
-import { motion } from "motion/react";
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
+import { AuthError, AuthField, AuthItem, AuthShell, AuthSubmit } from "@/features/auth/AuthShell";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { loginSchema, type LoginFormValues } from "@/features/auth/schemas";
 import { ApiClientError } from "@/shared/lib/api-client";
-import { Button, Card, Input, ThemeToggle } from "@/shared/ui";
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -41,11 +40,7 @@ export function LoginPage() {
       navigate(redirectTo, { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
-        if (err.code === "INVALID_CREDENTIALS") {
-          setServerError("E-mail ou senha incorretos.");
-        } else {
-          setServerError(err.message);
-        }
+        setServerError(err.code === "INVALID_CREDENTIALS" ? "E-mail ou senha incorretos." : err.message);
       } else {
         setServerError("Não foi possível conectar ao servidor. Tente novamente.");
       }
@@ -55,113 +50,77 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col justify-between bg-[var(--bg-canvas)] px-4 py-6 sm:px-6">
-      <div className="mx-auto flex w-full max-w-md items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--accent-primary)] text-white shadow-[var(--shadow-xs)]">
-            <Activity className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <span className="font-[var(--font-display)] text-lg font-extrabold tracking-tight">
-            PULSE
-          </span>
-        </div>
-        <ThemeToggle />
-      </div>
+    <AuthShell eyebrow="Conta · Entrar" title="Bem-vindo de volta" subtitle="Entre para ver o que precisa da sua atenção hoje.">
+      <AuthError message={serverError} />
 
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.24 }}
-        className="mx-auto my-8 w-full max-w-md"
-      >
-        <Card elevated className="p-6 sm:p-8">
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-bold text-[var(--text-primary)]">Entrar no PULSE</h1>
-            <p className="text-sm text-[var(--text-secondary)]">
-              Acesse seu radar operacional de tarefas, prazos e projetos.
-            </p>
-          </div>
+      <form onSubmit={handleSubmit(onSubmit)} className="mt-7 space-y-5" noValidate>
+        <AuthItem>
+          <AuthField
+            label="E-mail"
+            icon={Mail}
+            type="email"
+            autoComplete="email"
+            placeholder="nome@empresa.com"
+            error={errors.email?.message}
+            {...register("email")}
+          />
+        </AuthItem>
 
-          {serverError && (
-            <div
-              role="alert"
-              className="mt-4 flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--state-today-border)] bg-[var(--state-today-bg)] p-3 text-sm text-[var(--state-today-fg)]"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{serverError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
-            <Input
-              label="E-mail"
-              type="email"
-              autoComplete="email"
-              placeholder="nome@empresa.com"
-              error={errors.email?.message}
-              {...register("email")}
-            />
-
-            <div className="relative">
-              <Input
-                label="Senha"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                placeholder="Sua senha"
-                className="pr-11"
-                error={errors.password?.message}
-                {...register("password")}
-              />
+        <AuthItem>
+          <AuthField
+            label="Senha"
+            icon={Lock}
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            placeholder="Sua senha"
+            error={errors.password?.message}
+            trailing={
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Ocultar senha" : "Exibir senha"}
-                className="absolute right-2 top-[29px] flex h-9 w-9 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                aria-pressed={showPassword}
+                className="mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/5 hover:text-white cursor-pointer"
               >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                )}
+                {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
               </button>
-            </div>
+            }
+            {...register("password")}
+          />
+        </AuthItem>
 
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-[var(--border-default)] accent-[var(--accent-primary)]"
-                  {...register("rememberMe")}
-                />
-                <span>Manter sessão conectada</span>
-              </label>
-            </div>
-
-            <Button type="submit" variant="primary" className="w-full" loading={isSubmitting}>
-              Entrar
-            </Button>
-          </form>
-
-          <p className="mt-4 text-center text-xs text-[var(--text-muted)]">
-            Recuperação automática de senha será adicionada em uma próxima atualização.
-          </p>
-
-          <div className="mt-6 border-t border-[var(--border-subtle)] pt-5 text-center text-sm text-[var(--text-secondary)]">
-            Ainda não tem conta?{" "}
-            <Link
-              to="/register"
-              className="font-semibold text-[var(--accent-primary)] hover:underline"
+        <AuthItem className="flex items-center justify-between">
+          <label className="group inline-flex cursor-pointer select-none items-center gap-2.5 text-xs text-slate-400">
+            <input type="checkbox" className="peer sr-only" {...register("rememberMe")} />
+            <span
+              aria-hidden="true"
+              className="flex h-[18px] w-[18px] items-center justify-center rounded-md border border-white/20 bg-white/5 transition-colors peer-checked:border-indigo-400 peer-checked:bg-indigo-500 peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300 [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"
             >
-              Criar espaço de trabalho
-            </Link>
-          </div>
-        </Card>
-      </motion.div>
+              <svg viewBox="0 0 12 12" className="h-3 w-3 text-white transition-opacity" fill="none">
+                <path d="M2.5 6.2 5 8.5l4.5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <span className="group-hover:text-slate-200">Manter conectado</span>
+          </label>
+        </AuthItem>
 
-      <p className="text-center text-xs text-[var(--text-muted)]">
-        PULSE · Você coloca o trabalho no PULSE. O PULSE garante que ele não passe batido.
-      </p>
-    </div>
+        <AuthItem className="pt-1">
+          <AuthSubmit loading={isSubmitting}>
+            {isSubmitting ? "Entrando…" : (
+              <>
+                Entrar <ArrowRight className="inline h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </>
+            )}
+          </AuthSubmit>
+        </AuthItem>
+      </form>
+
+      <AuthItem className="mt-8 border-t border-white/10 pt-6 text-center text-sm text-slate-400">
+        Ainda não tem conta?{" "}
+        <Link to="/register" className="font-semibold text-cyan-300 transition-colors hover:text-cyan-200">
+          Criar espaço de trabalho
+        </Link>
+      </AuthItem>
+    </AuthShell>
   );
 }
-

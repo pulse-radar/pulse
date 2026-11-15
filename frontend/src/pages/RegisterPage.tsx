@@ -1,14 +1,34 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Activity, AlertCircle, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from "lucide-react";
 import { motion } from "motion/react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 
+import { AuthError, AuthField, AuthItem, AuthShell, AuthSubmit } from "@/features/auth/AuthShell";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { registerSchema, type RegisterFormValues } from "@/features/auth/schemas";
 import { ApiClientError } from "@/shared/lib/api-client";
-import { Button, Card, Input, ThemeToggle } from "@/shared/ui";
+import { cn } from "@/shared/lib/cn";
+
+/** 0–4 heuristic used only for visual feedback (the backend enforces the real rules). */
+export function passwordStrength(pw: string): number {
+  if (!pw) return 0;
+  let score = 0;
+  if (pw.length >= 8) score++;
+  if (pw.length >= 12) score++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
+  return Math.min(4, score);
+}
+
+const STRENGTH = [
+  { label: "Muito fraca", color: "bg-rose-500" },
+  { label: "Fraca", color: "bg-rose-400" },
+  { label: "Razoável", color: "bg-amber-400" },
+  { label: "Boa", color: "bg-cyan-400" },
+  { label: "Forte", color: "bg-emerald-400" },
+];
 
 export function RegisterPage() {
   const { register: registerAccount } = useAuth();
@@ -21,17 +41,14 @@ export function RegisterPage() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: {
-      fullName: "",
-      email: "",
-      organizationName: "",
-      password: "",
-      confirmPassword: "",
-    },
+    defaultValues: { fullName: "", email: "", organizationName: "", password: "", confirmPassword: "" },
   });
+  const password = watch("password");
+  const strength = passwordStrength(password);
 
   const onSubmit = async (values: RegisterFormValues) => {
     setServerError(null);
@@ -46,11 +63,7 @@ export function RegisterPage() {
       navigate("/dashboard", { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
-        if (err.code === "EMAIL_ALREADY_EXISTS") {
-          setServerError("Este e-mail já está cadastrado.");
-        } else {
-          setServerError(err.message);
-        }
+        setServerError(err.code === "EMAIL_ALREADY_EXISTS" ? "Este e-mail já está cadastrado." : err.message);
       } else {
         setServerError("Não foi possível criar sua conta. Tente novamente.");
       }
@@ -59,124 +72,94 @@ export function RegisterPage() {
     }
   };
 
+  const toggle = (
+    <button
+      type="button"
+      onClick={() => setShowPassword((prev) => !prev)}
+      aria-label={showPassword ? "Ocultar senha" : "Exibir senha"}
+      aria-pressed={showPassword}
+      className="mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/5 hover:text-white cursor-pointer"
+    >
+      {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+    </button>
+  );
+
   return (
-    <div className="flex min-h-dvh flex-col justify-between bg-[var(--bg-canvas)] px-4 py-6 sm:px-6">
-      <div className="mx-auto flex w-full max-w-md items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--accent-primary)] text-white shadow-[var(--shadow-xs)]">
-            <Activity className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <span className="font-[var(--font-display)] text-lg font-extrabold tracking-tight">
-            PULSE
-          </span>
-        </div>
-        <ThemeToggle />
-      </div>
+    <AuthShell eyebrow="Conta · Criar" title="Crie seu espaço" subtitle="Seu radar operacional pronto em menos de um minuto.">
+      <AuthError message={serverError} />
 
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.24 }}
-        className="mx-auto my-8 w-full max-w-md"
-      >
-        <Card elevated className="p-6 sm:p-8">
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-              Criar espaço de trabalho
-            </h1>
-            <p className="text-sm text-[var(--text-secondary)]">
-              Configure sua conta e o espaço inicial da sua equipe.
-            </p>
-          </div>
-
-          {serverError && (
-            <div
-              role="alert"
-              className="mt-4 flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--state-today-border)] bg-[var(--state-today-bg)] p-3 text-sm text-[var(--state-today-fg)]"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{serverError}</span>
+      <form onSubmit={handleSubmit(onSubmit)} className="mt-7 space-y-4" noValidate>
+        <AuthItem>
+          <AuthField label="Nome completo" icon={User} autoComplete="name" placeholder="Seu nome" error={errors.fullName?.message} {...register("fullName")} />
+        </AuthItem>
+        <AuthItem>
+          <AuthField label="E-mail" icon={Mail} type="email" autoComplete="email" placeholder="nome@empresa.com" error={errors.email?.message} {...register("email")} />
+        </AuthItem>
+        <AuthItem>
+          <AuthField
+            label="Espaço de trabalho / equipe"
+            icon={Building2}
+            placeholder="Ex.: Operações, Minha Equipe"
+            error={errors.organizationName?.message}
+            {...register("organizationName")}
+          />
+        </AuthItem>
+        <AuthItem>
+          <AuthField
+            label="Senha"
+            icon={Lock}
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder="Mínimo 8 caracteres"
+            error={errors.password?.message}
+            trailing={toggle}
+            {...register("password")}
+          />
+          <div className="mt-2 flex items-center gap-3" aria-live="polite">
+            <div className="flex flex-1 gap-1.5" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+                  <motion.span
+                    className={cn("block h-full rounded-full", STRENGTH[strength].color)}
+                    initial={false}
+                    animate={{ width: i < strength ? "100%" : "0%" }}
+                    transition={{ duration: 0.3 }}
+                  />
+                </span>
+              ))}
             </div>
-          )}
-
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
-            <Input
-              label="Nome completo"
-              type="text"
-              autoComplete="name"
-              placeholder="Seu nome"
-              error={errors.fullName?.message}
-              {...register("fullName")}
-            />
-
-            <Input
-              label="E-mail"
-              type="email"
-              autoComplete="email"
-              placeholder="nome@empresa.com"
-              error={errors.email?.message}
-              {...register("email")}
-            />
-
-            <Input
-              label="Nome do espaço de trabalho / equipe"
-              type="text"
-              placeholder="Ex.: Operações, Minha Equipe"
-              error={errors.organizationName?.message}
-              {...register("organizationName")}
-            />
-
-            <div className="relative">
-              <Input
-                label="Senha"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                placeholder="Mínimo 8 caracteres"
-                className="pr-11"
-                error={errors.password?.message}
-                {...register("password")}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Ocultar senha" : "Exibir senha"}
-                className="absolute right-2 top-[29px] flex h-9 w-9 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-
-            <Input
-              label="Confirmar senha"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder="Repita a senha"
-              error={errors.confirmPassword?.message}
-              {...register("confirmPassword")}
-            />
-
-            <Button type="submit" variant="primary" className="w-full" loading={isSubmitting}>
-              Criar conta e entrar
-            </Button>
-          </form>
-
-          <div className="mt-6 border-t border-[var(--border-subtle)] pt-5 text-center text-sm text-[var(--text-secondary)]">
-            Já possui uma conta?{" "}
-            <Link to="/login" className="font-semibold text-[var(--accent-primary)] hover:underline">
-              Entrar
-            </Link>
+            <span className="w-20 text-right text-[11px] text-slate-400">{password ? STRENGTH[strength].label : ""}</span>
           </div>
-        </Card>
-      </motion.div>
+        </AuthItem>
+        <AuthItem>
+          <AuthField
+            label="Confirmar senha"
+            icon={ShieldCheck}
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder="Repita a senha"
+            error={errors.confirmPassword?.message}
+            {...register("confirmPassword")}
+          />
+        </AuthItem>
 
-      <p className="text-center text-xs text-[var(--text-muted)]">
-        PULSE · Arquitetura multi-tenant segura
-      </p>
-    </div>
+        <AuthItem className="pt-2">
+          <AuthSubmit loading={isSubmitting}>
+            {isSubmitting ? "Criando seu espaço…" : (
+              <>
+                Criar conta e entrar <ArrowRight className="inline h-4 w-4" aria-hidden="true" />
+              </>
+            )}
+          </AuthSubmit>
+        </AuthItem>
+      </form>
+
+      <AuthItem className="mt-8 border-t border-white/10 pt-6 text-center text-sm text-slate-400">
+        Já possui uma conta?{" "}
+        <Link to="/login" className="font-semibold text-cyan-300 transition-colors hover:text-cyan-200">
+          Entrar
+        </Link>
+      </AuthItem>
+    </AuthShell>
   );
 }
-
