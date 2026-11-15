@@ -22,9 +22,10 @@ from app.models.whatsapp import WhatsAppGroupLink
 
 logger = logging.getLogger("pulse.whatsapp.groups")
 
-TARGET_TYPES = ("TEAM", "PROJECT")
+TARGET_TYPES = ("TEAM", "PROJECT", "ORGANIZATION")  # ORGANIZATION = whole workspace (e.g. managers)
 UPCOMING_DAYS = 3
 MAX_PER_SECTION = 8
+MAX_PER_SECTION_GENERAL = 15
 WEEKDAYS_PT = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
 
@@ -34,6 +35,7 @@ class DigestItem:
     owner: str | None
     due_local: datetime
     has_time: bool
+    context: str | None = None  # team/project name in the general digest
 
 
 def _utc(dt: datetime) -> datetime:
@@ -41,6 +43,10 @@ def _utc(dt: datetime) -> datetime:
 
 
 async def _target_name(session: AsyncSession, organization_id: UUID, target_type: str, target_id: UUID) -> str | None:
+    if target_type == "ORGANIZATION":
+        if target_id != organization_id:
+            return None
+        return await session.scalar(select(Organization.name).where(Organization.id == organization_id))
     model = Team if target_type == "TEAM" else Project
     return await session.scalar(
         select(model.name).where(model.id == target_id, model.organization_id == organization_id)
@@ -61,6 +67,8 @@ async def collect_digest(session: AsyncSession, link: WhatsAppGroupLink, now: da
     )
     if link.target_type == "PROJECT":
         stmt = stmt.where(Task.project_id == link.target_id)
+    elif link.target_type == "ORGANIZATION":
+        pass  # every task of the workspace
     else:
         members = select(TeamMember.user_id).where(
             TeamMember.team_id == link.target_id, TeamMember.organization_id == link.organization_id
@@ -80,10 +88,25 @@ async def collect_digest(session: AsyncSession, link: WhatsAppGroupLink, now: da
         )
         owners = {task_id: name for task_id, name in rows.all()}
 
+    contexts: dict[UUID, str] = {}
+    if tasks and link.target_type == "ORGANIZATION":
+        team_ids = {t.team_id for t in tasks if t.team_id}
+        project_ids = {t.project_id for t in tasks if t.project_id}
+        teams = dict((await session.execute(select(Team.id, Team.name).where(Team.id.in_(team_ids)))).all()) if team_ids else {}
+        projects = (
+            dict((await session.execute(select(Project.id, Project.name).where(Project.id.in_(project_ids)))).all())
+            if project_ids
+            else {}
+        )
+        for t in tasks:
+            name = teams.get(t.team_id) or projects.get(t.project_id)
+            if name:
+                contexts[t.id] = name
+
     out: dict[str, list[DigestItem]] = {"overdue": [], "today": [], "upcoming": []}
     for t in tasks:
         due_local = _utc(t.due_at).astimezone(tz)
-        item = DigestItem(t.title, owners.get(t.id), due_local, bool(t.due_has_time))
+        item = DigestItem(t.title, owners.get(t.id), due_local, bool(t.due_has_time), contexts.get(t.id))
         overdue = (_utc(t.due_at) < _utc(now)) if t.due_has_time else (due_local.date() < today)
         if overdue:
             out["overdue"].append(item)
@@ -98,7 +121,13 @@ def _first_name(name: str | None) -> str:
     return name.split()[0] if name else "sem responsável"
 
 
-def format_digest(target_label: str, sections: dict[str, list[DigestItem]], now_local: datetime, link_url: str) -> str:
+def format_digest(
+    target_label: str,
+    sections: dict[str, list[DigestItem]],
+    now_local: datetime,
+    link_url: str,
+    max_per_section: int = MAX_PER_SECTION,
+) -> str:
     header = f"📋 *PULSE — {target_label}*\n{WEEKDAYS_PT[now_local.weekday()]}, {now_local:%d/%m}"
     blocks: list[str] = []
 
@@ -106,9 +135,9 @@ def format_digest(target_label: str, sections: dict[str, list[DigestItem]], now_
         if not items:
             return
         lines = [f"{emoji} *{title} ({len(items)})*"]
-        lines += [f"• {fmt(i)}" for i in items[:MAX_PER_SECTION]]
-        if len(items) > MAX_PER_SECTION:
-            lines.append(f"  … e mais {len(items) - MAX_PER_SECTION}")
+        lines += [f"• {fmt(i)}" + (f" · _{i.context}_" if i.context else "") for i in items[:max_per_section]]
+        if len(items) > max_per_section:
+            lines.append(f"  … e mais {len(items) - max_per_section}")
         blocks.append("\n".join(lines))
 
     section("🔴", "Atrasadas", sections["overdue"], lambda i: f"{i.title} — {_first_name(i.owner)} (venceu {i.due_local:%d/%m})")
@@ -133,11 +162,14 @@ async def build_digest_text(session: AsyncSession, link: WhatsAppGroupLink, now:
     name = await _target_name(session, link.organization_id, link.target_type, link.target_id)
     if name is None:
         return None
-    label = f"{'Time' if link.target_type == 'TEAM' else 'Projeto'} {name}"
+    label = {"TEAM": f"Time {name}", "PROJECT": f"Projeto {name}", "ORGANIZATION": f"Visão geral · {name}"}[
+        link.target_type
+    ]
     sections = await collect_digest(session, link, now)
-    path = "/tasks" if link.target_type == "TEAM" else f"/projects/{link.target_id}"
+    path = f"/projects/{link.target_id}" if link.target_type == "PROJECT" else "/tasks"
     tz = resolve_zoneinfo(link.timezone)
-    return format_digest(label, sections, _utc(now).astimezone(tz), f"{frontend_url.rstrip('/')}{path}")
+    limit = MAX_PER_SECTION_GENERAL if link.target_type == "ORGANIZATION" else MAX_PER_SECTION
+    return format_digest(label, sections, _utc(now).astimezone(tz), f"{frontend_url.rstrip('/')}{path}", limit)
 
 
 def digest_due(link: WhatsAppGroupLink, now: datetime) -> bool:
@@ -221,7 +253,7 @@ class WhatsAppGroupService:
         self,
         *,
         target_type: str,
-        target_id: UUID,
+        target_id: UUID | None,
         invite_link: str,
         digest_hour: int,
         digest_minute: int,
@@ -230,6 +262,10 @@ class WhatsAppGroupService:
     ) -> WhatsAppGroupLink:
         if target_type not in TARGET_TYPES:
             raise PulseError(code="INVALID_TARGET", message="Tipo inválido.", status_code=422)
+        if target_type == "ORGANIZATION":
+            target_id = self.organization_id
+        if target_id is None:
+            raise PulseError(code="INVALID_TARGET", message="Escolha o time ou projeto.", status_code=422)
         if await _target_name(self.session, self.organization_id, target_type, target_id) is None:
             raise NotFoundError(code="TARGET_NOT_FOUND", message="Time ou projeto não encontrado.")
         exists = await self.session.scalar(
@@ -240,7 +276,10 @@ class WhatsAppGroupService:
             )
         )
         if exists:
-            raise ConflictError(code="WHATSAPP_GROUP_EXISTS", message="Este item já tem um grupo ligado.")
+            raise ConflictError(
+                code="WHATSAPP_GROUP_EXISTS",
+                message="Já existe um grupo geral." if target_type == "ORGANIZATION" else "Este item já tem um grupo ligado.",
+            )
         if self.gateway is None or not self.gateway.status().can_send:
             raise PulseError(
                 code="WHATSAPP_UNAVAILABLE", message="O WhatsApp do PULSE não está conectado.", status_code=503

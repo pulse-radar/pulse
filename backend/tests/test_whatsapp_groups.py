@@ -192,3 +192,53 @@ async def test_individual_whatsapp_is_admins_only(
     )
     rows = (await db_session.execute(select(Membership).where(Membership.user_id == member_id))).scalars().all()
     assert {r.role for r in rows} == {"OWNER", "MEMBER"}
+
+
+@pytest.mark.asyncio
+async def test_general_managers_group_covers_whole_workspace(client: AsyncClient, gateway) -> None:
+    tokens = await _register(client, "gestores@pulse.dev", "Empresa Gestores")
+    h = _h(tokens)
+    uid = tokens["user"]["id"]
+    team = (await client.post("/api/v1/teams", json={"name": "Operações"}, headers=h)).json()
+    project = (await client.post("/api/v1/projects", json={"name": "Expansão"}, headers=h)).json()
+    soon = (datetime.now(UTC) + timedelta(hours=30)).isoformat()
+    for body in (
+        {"title": "Inventário", "team_id": team["id"]},
+        {"title": "Contrato do galpão", "project_id": project["id"]},
+        {"title": "Tarefa solta"},
+    ):
+        r = await client.post("/api/v1/tasks", json={**body, "due_at": soon, "assignee_id": uid}, headers=h)
+        assert r.status_code == 201, r.text
+
+    created = await client.post(
+        "/api/v1/whatsapp/groups",
+        json={"target_type": "ORGANIZATION", "invite_link": "https://chat.whatsapp.com/KLA8BqDR6Em21KgHgwJw9x?s=cl&p=a"},
+        headers=h,
+    )
+    assert created.status_code == 201, created.text
+    link = created.json()
+    assert link["target_type"] == "ORGANIZATION"
+    assert link["target_id"] == tokens["organization"]["id"]
+    assert link["target_name"] == "Empresa Gestores"
+
+    again = await client.post(
+        "/api/v1/whatsapp/groups",
+        json={"target_type": "ORGANIZATION", "invite_link": "https://chat.whatsapp.com/OutroGrupo1234"},
+        headers=h,
+    )
+    assert again.status_code == 409 and again.json()["message"] == "Já existe um grupo geral."
+
+    await client.post(f"/api/v1/whatsapp/groups/{link['id']}/send-now", headers=h)
+    text = gateway.sent[-1][1]
+    assert "*PULSE — Visão geral · Empresa Gestores*" in text
+    assert "Inventário — Ana" in text and "_Operações_" in text
+    assert "Contrato do galpão" in text and "_Expansão_" in text
+    assert "Tarefa solta" in text
+
+    # A team/project link still requires choosing which one
+    missing = await client.post(
+        "/api/v1/whatsapp/groups",
+        json={"target_type": "TEAM", "invite_link": "https://chat.whatsapp.com/AbCdEfGhIj12345"},
+        headers=h,
+    )
+    assert missing.status_code == 422

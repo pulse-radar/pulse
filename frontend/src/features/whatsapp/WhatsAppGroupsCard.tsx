@@ -1,4 +1,4 @@
-import { FolderKanban, Plus, Send, Trash2, Users } from "lucide-react";
+import { Building2, FolderKanban, Plus, Send, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 
 import { useProjects } from "@/features/tasks/api";
@@ -48,12 +48,15 @@ export function WhatsAppGroupsCard({ available }: { available: boolean }) {
       ? (teams.data ?? []).map((t) => ({ id: t.id, name: t.name }))
       : (projects.data?.items ?? []).map((p) => ({ id: p.id, name: p.name }));
   const freeOptions = options.filter((o) => !linked.has(`${targetType}:${o.id}`));
+  const isGeneral = targetType === "ORGANIZATION";
+  const hasGeneral = (groups.data ?? []).some((g) => g.target_type === "ORGANIZATION");
+  const TARGET_LABEL: Record<GroupTargetType, string> = { TEAM: "Time", PROJECT: "Projeto", ORGANIZATION: "Geral" };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const [h, m] = time.split(":").map(Number);
     link.mutate(
-      { target_type: targetType, target_id: targetId, invite_link: invite, digest_hour: h, digest_minute: m, weekdays_only: weekdaysOnly },
+      { target_type: targetType, target_id: isGeneral ? undefined : targetId, invite_link: invite, digest_hour: h, digest_minute: m, weekdays_only: weekdaysOnly },
       {
         onSuccess: (g) => {
           toast({ type: "success", title: "Grupo conectado", description: `O PULSE entrou em "${g.group_name}".` });
@@ -67,7 +70,7 @@ export function WhatsAppGroupsCard({ available }: { available: boolean }) {
   };
 
   const row = (g: WhatsAppGroupLink) => {
-    const Icon = g.target_type === "TEAM" ? Users : FolderKanban;
+    const Icon = g.target_type === "TEAM" ? Users : g.target_type === "PROJECT" ? FolderKanban : Building2;
     return (
       <li key={g.id} className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] p-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -75,7 +78,9 @@ export function WhatsAppGroupsCard({ available }: { available: boolean }) {
             <p className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
               <Icon className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
               <span className="truncate">
-                {g.target_type === "TEAM" ? "Time" : "Projeto"} {g.target_name ?? "(removido)"}
+                {g.target_type === "ORGANIZATION"
+                  ? "Geral · todos os times e projetos"
+                  : `${TARGET_LABEL[g.target_type]} ${g.target_name ?? "(removido)"}`}
               </span>
             </p>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
@@ -171,8 +176,17 @@ export function WhatsAppGroupsCard({ available }: { available: boolean }) {
               >
                 <option value="TEAM">Time</option>
                 <option value="PROJECT">Projeto</option>
+                <option value="ORGANIZATION" disabled={hasGeneral}>
+                  Geral (todos os times e projetos){hasGeneral ? " · já conectado" : ""}
+                </option>
               </select>
             </div>
+            {isGeneral ? (
+              <p className="self-end rounded-[var(--radius-sm)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-secondary)]">
+                Ideal para o grupo de gestores: o resumo traz as tarefas de todos os times e projetos, com o nome
+                de cada um.
+              </p>
+            ) : (
             <div className="flex flex-col gap-1.5">
               <label htmlFor="wa-target" className="text-xs font-medium text-[var(--text-secondary)]">
                 {targetType === "TEAM" ? "Qual time" : "Qual projeto"}
@@ -185,7 +199,14 @@ export function WhatsAppGroupsCard({ available }: { available: boolean }) {
                   </option>
                 ))}
               </select>
+              {options.length === 0 && (
+                <p className="text-xs text-[var(--text-muted)]">
+                  Nenhum {targetType === "TEAM" ? "time" : "projeto"} cadastrado ainda. Crie em{" "}
+                  {targetType === "TEAM" ? "Times" : "Projetos"} ou use “Geral”.
+                </p>
+              )}
             </div>
+            )}
           </div>
           <Input
             label="Link de convite do grupo"
@@ -210,7 +231,7 @@ export function WhatsAppGroupsCard({ available }: { available: boolean }) {
             <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
               Cancelar
             </Button>
-            <Button type="submit" loading={link.isPending} disabled={!targetId || invite.trim().length < 10 || !time}>
+            <Button type="submit" loading={link.isPending} disabled={(!isGeneral && !targetId) || invite.trim().length < 10 || !time}>
               Conectar grupo
             </Button>
           </div>

@@ -171,8 +171,8 @@ async def gateway_test(
 
 # ------------------------------------------------------- groups (workspace admins)
 class GroupLinkCreate(BaseModel):
-    target_type: Literal["TEAM", "PROJECT"]
-    target_id: UUID
+    target_type: Literal["TEAM", "PROJECT", "ORGANIZATION"]
+    target_id: UUID | None = None  # ignored for ORGANIZATION (whole workspace)
     invite_link: str = Field(min_length=10, max_length=300)
     digest_hour: int = Field(default=9, ge=0, le=23)
     digest_minute: int = Field(default=0, ge=0, le=59)

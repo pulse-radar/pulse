@@ -100,7 +100,7 @@ export function useGatewayTest() {
 }
 
 // ---------------------------------------------------------------- groups
-export type GroupTargetType = "TEAM" | "PROJECT";
+export type GroupTargetType = "TEAM" | "PROJECT" | "ORGANIZATION";
 
 export interface WhatsAppGroupLink {
   id: string;
@@ -119,7 +119,7 @@ export interface WhatsAppGroupLink {
 
 export interface GroupLinkCreate {
   target_type: GroupTargetType;
-  target_id: string;
+  target_id?: string;
   invite_link: string;
   digest_hour: number;
   digest_minute: number;

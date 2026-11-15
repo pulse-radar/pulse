@@ -157,3 +157,37 @@ describe("WhatsAppGroupsCard", () => {
     });
   });
 });
+
+describe("WhatsAppGroupsCard general group", () => {
+  it("links the whole workspace without choosing a team", async () => {
+    const { WhatsAppGroupsCard } = await import("./WhatsAppGroupsCard");
+    const calls = mockFetch({
+      "GET /api/v1/whatsapp/groups": () => [],
+      "POST /api/v1/whatsapp/groups": () => ({
+        id: "g2",
+        target_type: "ORGANIZATION",
+        target_id: "o1",
+        target_name: "Empresa",
+        group_name: "Gestores",
+        enabled: true,
+        digest_hour: 9,
+        digest_minute: 0,
+        weekdays_only: true,
+        timezone: "America/Sao_Paulo",
+        last_digest_on: null,
+        last_error: null,
+      }),
+    });
+    renderWithProviders(<WhatsAppGroupsCard available />);
+    await userEvent.click(await screen.findByRole("button", { name: /Conectar grupo/ }));
+    await userEvent.selectOptions(screen.getByLabelText("Ligar a"), "ORGANIZATION");
+    expect(screen.queryByLabelText("Qual time")).toBeNull();
+    expect(screen.getByText(/Ideal para o grupo de gestores/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Link de convite do grupo"), "https://chat.whatsapp.com/KLA8BqDR6Em21KgHgwJw9x");
+    await userEvent.click(screen.getAllByRole("button", { name: /Conectar grupo/ }).at(-1)!);
+    await screen.findByText(/O PULSE entrou em/);
+    const body = calls.find((c) => c.method === "POST")?.body as Record<string, unknown>;
+    expect(body.target_type).toBe("ORGANIZATION");
+    expect(body.target_id).toBeUndefined();
+  });
+});
