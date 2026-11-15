@@ -26,6 +26,7 @@ from app.services.whatsapp_inbound.parser import _fold, parse_task_message
 logger = logging.getLogger("pulse.whatsapp.inbound")
 
 MAX_PER_HOUR = 30
+DONE_RE = re.compile(r"^(?:feito|feita|concluido|concluida|conclui|pronto|finalizado|finalizada|ok feito|ja fiz)(?: (\d{1,2}))?$")
 YES_WORDS = frozenset({"sim", "s", "confirmo", "confirmar", "sim confirmo", "aceito", "ok sim"})
 NO_WORDS = frozenset({"nao", "n", "nao quero", "recuso"})
 UNDO_WINDOW = timedelta(hours=24)
@@ -40,6 +41,7 @@ HELP_TEXT = (
     "• _enviar proposta sexta_\n\n"
     "Comandos:\n"
     "• *hoje* — o que vence hoje e o que está atrasado\n"
+    "• *feito* — conclui a tarefa do lembrete (responda em cima dele) ou *feito 2* da lista de *hoje*\n"
     "• *desfazer* — apaga a última tarefa criada por aqui\n"
     "• *ajuda* — esta mensagem"
 )
@@ -119,7 +121,9 @@ class WhatsAppInboundService:
         )
         await self.session.flush()
 
-    async def handle(self, *, phone: str, message_id: str, text: str, now: datetime | None = None) -> InboundResult:
+    async def handle(
+        self, *, phone: str, message_id: str, text: str, now: datetime | None = None, quoted_id: str | None = None
+    ) -> InboundResult:
         now = now or datetime.now(UTC)
         seen = await self.session.scalar(
             select(WhatsAppInboundMessage.id).where(WhatsAppInboundMessage.message_id == message_id[:128])
@@ -127,7 +131,7 @@ class WhatsAppInboundService:
         if seen:
             return InboundResult(None, "DUPLICATE")
 
-        command = re.sub(r"[^a-z ]", "", _fold(text)).strip()
+        command = re.sub(r"[^a-z0-9 ]", "", _fold(text)).strip()
         if command in YES_WORDS or command in NO_WORDS:
             from app.services.member_profile import confirm_reply
 
@@ -179,6 +183,9 @@ class WhatsAppInboundService:
             result = InboundResult("Não há nenhuma confirmação pendente para este número. Envie *ajuda*.", "HELP")
         elif command in {"ajuda", "help", "menu", "comandos", "oi", "ola"} or not text.strip():
             result = InboundResult(HELP_TEXT, "HELP")
+        elif DONE_RE.match(command):
+            m = DONE_RE.match(command)
+            result = await self._complete(user, org_id, tz, now, int(m.group(1)) if m.group(1) else None, quoted_id)
         elif command in {"desfazer", "cancelar", "apagar", "desfaz"}:
             result = await self._undo(user, org_id, now)
         elif command in {"hoje", "tarefas", "minhas tarefas", "tarefas de hoje", "pendencias"}:
@@ -242,10 +249,11 @@ class WhatsAppInboundService:
         last.kind = "TASK_UNDONE"
         return InboundResult(f"🗑️ Tarefa apagada: *{title}*", "UNDO")
 
-    async def _today(self, user: User, org_id: UUID, tz, now: datetime) -> InboundResult:
+    async def _today_tasks(self, user: User, org_id: UUID, tz, now: datetime) -> list[Task]:
+        """Open tasks assigned to the user that are overdue or due today (stable order for "feito N")."""
         today = now.astimezone(tz).date()
         end = datetime.combine(today + timedelta(days=1), time(0), tzinfo=tz).astimezone(UTC)
-        tasks = list(
+        return list(
             (
                 await self.session.execute(
                     select(Task)
@@ -257,13 +265,67 @@ class WhatsAppInboundService:
                         Task.due_at < end,
                         Task.status.not_in([TaskStatus.DONE.value, TaskStatus.CANCELLED.value]),
                     )
-                    .order_by(Task.due_at.asc())
+                    .order_by(Task.due_at.asc(), Task.id.asc())
                     .limit(30)
                 )
             ).scalars().unique()
         )
+
+    async def _complete(
+        self, user: User, org_id: UUID, tz, now: datetime, number: int | None, quoted_id: str | None
+    ) -> InboundResult:
+        from app.models.notification import Notification, NotificationDelivery
+        from app.schemas.task import TaskUpdate
+        from app.services.task import TaskService
+
+        task: Task | None = None
+        if number is not None:
+            items = await self._today_tasks(user, org_id, tz, now)
+            if not 1 <= number <= len(items):
+                return InboundResult(f"Não encontrei a tarefa {number}. Envie *hoje* para ver a lista numerada.", "DONE")
+            task = items[number - 1]
+        else:
+            stmt = (
+                select(Notification.entity_id)
+                .join(NotificationDelivery, NotificationDelivery.notification_id == Notification.id)
+                .where(
+                    NotificationDelivery.channel == "WHATSAPP",
+                    NotificationDelivery.status == "SENT",
+                    Notification.user_id == user.id,
+                    Notification.organization_id == org_id,
+                    Notification.entity_type == "TASK",
+                )
+            )
+            if quoted_id:
+                stmt = stmt.where(NotificationDelivery.external_id == quoted_id[:128])
+            else:
+                stmt = stmt.where(NotificationDelivery.sent_at >= now - timedelta(hours=24))
+            task_id = await self.session.scalar(stmt.order_by(NotificationDelivery.sent_at.desc()).limit(1))
+            if task_id is None:
+                return InboundResult(
+                    "Não sei qual tarefa concluir. Responda *feito* em cima do lembrete, "
+                    "ou envie *hoje* e depois *feito 1*, *feito 2*…",
+                    "DONE",
+                )
+            task = await self.session.scalar(select(Task).where(Task.id == task_id, Task.organization_id == org_id))
+        if task is None:
+            return InboundResult("Essa tarefa não existe mais.", "DONE")
+        if task.status == TaskStatus.DONE.value:
+            return InboundResult(f"A tarefa *{task.title}* já estava concluída. 👍", "DONE")
+        role = await self.session.scalar(
+            select(Membership.role).where(Membership.user_id == user.id, Membership.organization_id == org_id)
+        )
+        await TaskService(self.session, org_id, timezone_name=str(tz)).update_task(
+            task.id, TaskUpdate(status=TaskStatus.DONE), actor_id=user.id, actor_role=role or "MEMBER"
+        )
+        return InboundResult(f"✅ Concluída: *{task.title}*. Bom trabalho! 🎉", "DONE", task.id)
+
+    async def _today(self, user: User, org_id: UUID, tz, now: datetime) -> InboundResult:
+        today = now.astimezone(tz).date()
+        tasks = await self._today_tasks(user, org_id, tz, now)
         if not tasks:
             return InboundResult("✅ Nada vencendo hoje nem atrasado. Bom trabalho!", "TODAY")
+        number = {t.id: i for i, t in enumerate(tasks, start=1)}
         overdue, due_today = [], []
         for t in tasks:
             due = (t.due_at if t.due_at.tzinfo else t.due_at.replace(tzinfo=UTC)).astimezone(tz)
@@ -271,9 +333,12 @@ class WhatsAppInboundService:
         lines = ["📋 *Suas tarefas*"]
         if overdue:
             lines.append(f"\n🔴 *Atrasadas ({len(overdue)})*")
-            lines += [f"• {t.title} (venceu {d:%d/%m})" for t, d in overdue[:10]]
+            lines += [f"*{number[t.id]}.* {t.title} (venceu {d:%d/%m})" for t, d in overdue[:15]]
         if due_today:
             lines.append(f"\n🟠 *Hoje ({len(due_today)})*")
-            lines += [f"• {t.title}" + (f" às {d:%H:%M}" if t.due_has_time else "") for t, d in due_today[:10]]
-        lines.append(f"\n{self.frontend_url}/tasks")
+            lines += [
+                f"*{number[t.id]}.* {t.title}" + (f" às {d:%H:%M}" if t.due_has_time else "") for t, d in due_today[:15]
+            ]
+        lines.append("\n_Responda *feito 1*, *feito 2*… para concluir._")
+        lines.append(f"{self.frontend_url}/tasks")
         return InboundResult("\n".join(lines), "TODAY")

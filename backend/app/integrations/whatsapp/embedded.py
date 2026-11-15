@@ -51,8 +51,8 @@ logger = logging.getLogger("pulse.whatsapp")
 CLIENT_ID = "pulse-whatsapp"
 INBOUND_MAX_AGE_SECONDS = 24 * 3600
 
-# (phone digits, message id, text) -> reply text or None
-InboundHandler = Callable[[str, str, str], Awaitable[str | None]]
+# (phone digits, message id, text, quoted message id) -> reply text or None
+InboundHandler = Callable[[str, str, str, str | None], Awaitable[str | None]]
 
 
 def _ensure_magic_importable() -> None:
@@ -340,16 +340,17 @@ class EmbeddedWhatsAppGateway(WhatsAppGateway):
             return
         msg = ev.Message
         text_ = msg.conversation or msg.extendedTextMessage.text or ""
+        quoted = msg.extendedTextMessage.contextInfo.stanzaID or None
         phone = await self._sender_phone(client, src)
         if not phone:
             return
-        task = asyncio.create_task(self._dispatch_inbound(phone, info.ID, text_, src.Chat))
+        task = asyncio.create_task(self._dispatch_inbound(phone, info.ID, text_, src.Chat, quoted))
         self._inbound_tasks.add(task)
         task.add_done_callback(self._inbound_tasks.discard)
 
-    async def _dispatch_inbound(self, phone: str, message_id: str, text_: str, chat_jid) -> None:
+    async def _dispatch_inbound(self, phone: str, message_id: str, text_: str, chat_jid, quoted: str | None) -> None:
         try:
-            reply = await self.on_message(phone, message_id, text_) if self.on_message else None
+            reply = await self.on_message(phone, message_id, text_, quoted) if self.on_message else None
         except Exception:  # noqa: BLE001
             logger.exception("Inbound WhatsApp handler failed")
             reply = "Não consegui registrar agora. Tente de novo em instantes."

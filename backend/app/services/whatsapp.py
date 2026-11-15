@@ -191,7 +191,8 @@ class WhatsAppService:
 
 def format_whatsapp_message(notification: Notification, frontend_url: str) -> str:
     link = f"{frontend_url.rstrip('/')}/tasks" if notification.entity_type == "TASK" else frontend_url
-    return f"🔔 *PULSE* — {notification.title}\n{notification.message}\n\n{link}"
+    hint = "\n_Já fez? Responda *feito* nesta mensagem._" if notification.entity_type == "TASK" else ""
+    return f"🔔 *PULSE* — {notification.title}\n{notification.message}{hint}\n\n{link}"
 
 
 async def enqueue_whatsapp_delivery(

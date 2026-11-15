@@ -147,3 +147,40 @@ def test_past_year_is_reported_as_corrected() -> None:
     p = parse_task_message("Viagem para Fortaleza marcada dia 28/11/2016 as 14:40", NOW)
     assert p.corrected_year == 2016 and p.due_local.year == 2026
     assert parse_task_message("renovar alvará 15/03/2027", NOW).corrected_year is None
+
+
+@pytest.mark.asyncio
+async def test_feito_completes_tasks(client: AsyncClient, db_session: AsyncSession, gateway) -> None:
+    from datetime import timedelta
+
+    from app.services.whatsapp import process_whatsapp_deliveries
+    from app.workers.reminder_worker import process_due_reminders
+
+    tokens = await _verified_admin(client, gateway, "feito@pulse.dev")
+    uid = tokens["user"]["id"]
+    h = _h(tokens)
+    now = datetime.now(UTC)
+    a = (await client.post("/api/v1/tasks", json={"title": "Pagar fornecedor", "due_at": (now + timedelta(hours=3)).isoformat(), "assignee_id": uid}, headers=h)).json()
+    b = (await client.post("/api/v1/tasks", json={"title": "Enviar nota fiscal", "due_at": (now + timedelta(hours=4)).isoformat(), "assignee_id": uid}, headers=h)).json()
+    svc = WhatsAppInboundService(db_session, "https://pulse.test")
+
+    nothing = await svc.handle(phone="5511987654321", message_id="d0", text="feito", now=now)
+    assert "Não sei qual tarefa" in nothing.reply
+
+    # "hoje" is numbered; "feito 2" completes the second one
+    listing = await svc.handle(phone="5511987654321", message_id="d1", text="hoje", now=now)
+    assert "*1.* Pagar fornecedor" in listing.reply and "*2.* Enviar nota fiscal" in listing.reply
+    done2 = await svc.handle(phone="5511987654321", message_id="d2", text="Feito 2", now=now)
+    assert done2.reply == "✅ Concluída: *Enviar nota fiscal*. Bom trabalho! 🎉"
+    assert (await db_session.get(Task, UUID(b["id"]))).status == "DONE"
+
+    # Reminder sent over WhatsApp -> plain "feito" (or quoting it) completes that task
+    gateway.sent.clear()
+    await process_due_reminders(db_session, now=now + timedelta(hours=2, minutes=30))
+    await process_whatsapp_deliveries(db_session, gateway, frontend_url="x", limit=50)
+    assert any("Pagar fornecedor" in t for _, t in gateway.sent)
+    done1 = await svc.handle(phone="5511987654321", message_id="d3", text="feito", now=datetime.now(UTC), quoted_id="m1")
+    assert "Pagar fornecedor" in done1.reply
+    assert (await db_session.get(Task, UUID(a["id"]))).status == "DONE"
+    again = await svc.handle(phone="5511987654321", message_id="d4", text="feito 1", now=now)
+    assert "Não encontrei a tarefa 1" in again.reply
