@@ -1,3 +1,5 @@
+import os
+
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +19,7 @@ async def health_check() -> HealthResponse:
         status="ok",
         service=settings.app_name,
         environment=settings.app_env,
+        version=(os.environ.get("RENDER_GIT_COMMIT") or "local")[:7],
     )
 
 

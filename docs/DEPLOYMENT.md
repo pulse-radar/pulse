@@ -38,7 +38,7 @@ Navegador ──▶ Cloudflare Worker "pulse" (frontend estático + proxy)
 
 ## 3. Render (API)
 
-1. Conta no Render conectada ao GitHub → **New → Blueprint** → `vhugo4321/pulse` (lê `render.yaml`).
+1. Conta no Render conectada ao GitHub → **New → Blueprint** → `pulse-radar/pulse` (lê `render.yaml`).
 2. Preencha as variáveis *sync: false*:
 
 | Variável | Valor |
@@ -59,7 +59,7 @@ O frontend é publicado como **Worker com arquivos estáticos** (o formato que o
 - `/api/*` executa `frontend/worker/index.js`, que encaminha ao Render no mesmo domínio (cookies first-party, sem CORS);
 - só as chamadas `/api` contam na cota de requisições do Worker; arquivos estáticos não.
 
-1. **Workers & Pages → Create → Import a repository** → `vhugo4321/pulse`.
+1. **Workers & Pages → Create → Import a repository** → `pulse-radar/pulse`.
 2. Nome do Worker: **`pulse`** (igual ao `name` de `frontend/wrangler.jsonc`).
 3. Em **Settings → Builds → Build configuration**:
 

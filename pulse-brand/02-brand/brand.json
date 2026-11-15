@@ -1,0 +1,23 @@
+{
+  "name": "PULSE",
+  "tagline": "Produtividade que antecipa. Resultados que acontecem.",
+  "primary": "#2563EB",
+  "secondary": "#8B5CF6",
+  "accent": "#06B6D4",
+  "success": "#22C55E",
+  "semantic": {
+    "normal": "#3B82F6",
+    "attention": "#F59E0B",
+    "today": "#FACC15",
+    "overdue": "#EF4444",
+    "completed": "#22C55E"
+  },
+  "font": "Inter",
+  "style": "Premium dark SaaS / operational intelligence",
+  "motion": {
+    "normal": "subtle",
+    "today": "visible moderate pulse",
+    "overdue": "faster stronger pulse",
+    "reduced_motion": "disable non-essential animation"
+  }
+}

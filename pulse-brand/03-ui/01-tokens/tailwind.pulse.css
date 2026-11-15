@@ -1,0 +1,16 @@
+// PULSE brand tokens — Tailwind v4 friendly
+@theme {
+  --color-pulse-blue: #2563EB;
+  --color-pulse-indigo: #6366F1;
+  --color-pulse-purple: #8B5CF6;
+  --color-pulse-cyan: #06B6D4;
+  --color-pulse-green: #22C55E;
+  --color-pulse-bg: #080E14;
+  --color-pulse-surface: #0F1720;
+  --color-pulse-border: #273444;
+  --color-pulse-normal: #3B82F6;
+  --color-pulse-attention: #F59E0B;
+  --color-pulse-today: #FACC15;
+  --color-pulse-overdue: #EF4444;
+  --color-pulse-success: #22C55E;
+}

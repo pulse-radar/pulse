@@ -1,0 +1,90 @@
+[
+  {
+    "path": "README.md",
+    "size": 619
+  },
+  {
+    "path": "05-docs/LOGO-USAGE.md",
+    "size": 464
+  },
+  {
+    "path": "05-docs/PULSE-Brand-Guide.pdf",
+    "size": 3382619
+  },
+  {
+    "path": "05-docs/README.md",
+    "size": 332
+  },
+  {
+    "path": "02-brand/brand.json",
+    "size": 595
+  },
+  {
+    "path": "03-ui/01-tokens/tailwind.pulse.css",
+    "size": 483
+  },
+  {
+    "path": "03-ui/01-tokens/tokens.css",
+    "size": 643
+  },
+  {
+    "path": "01-logos/02-vertical/pulse-logo-vertical-light.svg",
+    "size": 1055
+  },
+  {
+    "path": "01-logos/02-vertical/pulse-logo-vertical-dark.svg",
+    "size": 1055
+  },
+  {
+    "path": "01-logos/06-app-icons/pulse-app-icon.svg",
+    "size": 532
+  },
+  {
+    "path": "01-logos/03-symbol/pulse-symbol-light.svg",
+    "size": 1055
+  },
+  {
+    "path": "01-logos/03-symbol/pulse-symbol-dark.svg",
+    "size": 1055
+  },
+  {
+    "path": "01-logos/04-monochrome/pulse-logo-white.svg",
+    "size": 561
+  },
+  {
+    "path": "01-logos/04-monochrome/pulse-logo-black.svg",
+    "size": 561
+  },
+  {
+    "path": "01-logos/05-favicon/pulse-favicon.svg",
+    "size": 532
+  },
+  {
+    "path": "01-logos/01-horizontal/pulse-logo-horizontal-dark.svg",
+    "size": 1366
+  },
+  {
+    "path": "01-logos/01-horizontal/pulse-logo-horizontal-light.svg",
+    "size": 1366
+  },
+  {
+    "path": "02-brand/04-typography/README.md",
+    "size": 200
+  },
+  {
+    "path": "02-brand/06-motion/motion.md",
+    "size": 324
+  },
+  {
+    "path": "02-brand/05-icons/README.md",
+    "size": 205
+  },
+  {
+    "path": "04-assets/01-mockups/wide_high_resolution_flat_lay_composite_brandin.png",
+    "size": 2143020
+  },
+  {
+    "path": "04-assets/01-mockups/a_clean_high_resolution_brand_identity_style_guid.png",
+    "size": 1813646
+  }
+]
