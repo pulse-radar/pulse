@@ -37,6 +37,7 @@ class ParsedTask:
     due_local: datetime | None  # timezone-aware (local) when found
     due_has_time: bool
     priority: str  # LOW | MEDIUM | HIGH | URGENT
+    corrected_year: int | None = None  # a past year that was treated as a typo
 
 
 def _fold(text: str) -> str:
@@ -68,11 +69,21 @@ class _Text:
         return "".join(self.raw)
 
 
+_typo_years: list[int] = []
+
+
 def _resolve_year(day: int, month: int, today: date, year: int | None) -> date | None:
     try:
         if year is not None:
             if year < 100:
                 year += 2000
+            if year < today.year:
+                # Nobody schedules a task years in the past: "28/11/2016" means 2026.
+                _typo_years.append(year)
+                year = None
+            else:
+                return date(year, month, day)
+        if year is not None:
             return date(year, month, day)
         candidate = date(today.year, month, day)
         return candidate if candidate >= today else date(today.year + 1, month, day)
@@ -174,6 +185,7 @@ def _clean_title(text: str) -> str:
 def parse_task_message(message: str, now_local: datetime) -> ParsedTask:
     t = _Text(message.strip()[:1000])
     today = now_local.date()
+    _typo_years.clear()
     due_date = _parse_date(t, today)
     due_time = _parse_time(t)
     priority = _parse_priority(t)
@@ -188,4 +200,7 @@ def parse_task_message(message: str, now_local: datetime) -> ParsedTask:
     title = _clean_title(t.remaining())
     if len(title) < 2:
         title = "Tarefa via WhatsApp"
-    return ParsedTask(title=title, due_local=due_local, due_has_time=has_time, priority=priority)
+    corrected = _typo_years[0] if _typo_years else None
+    return ParsedTask(
+        title=title, due_local=due_local, due_has_time=has_time, priority=priority, corrected_year=corrected
+    )

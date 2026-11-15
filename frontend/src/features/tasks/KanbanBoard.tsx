@@ -1,12 +1,15 @@
 import {
-  closestCorners,
+  closestCenter,
   DndContext,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
+  pointerWithin,
+  rectIntersection,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -42,6 +45,35 @@ const KANBAN_COLUMNS: KanbanColumnMeta[] = [
   { id: "DONE", title: "Concluída", accent: "bg-[var(--state-completed-fg)]" },
 ];
 
+const COLUMN_PREFIX = "column-";
+
+/**
+ * 1) The column under the pointer decides the target (columns have very different heights,
+ *    so corner-distance strategies picked cards of neighbouring columns);
+ * 2) inside that column, the closest card decides the position;
+ * 3) empty column / below the last card -> the column itself (append).
+ */
+export const kanbanCollision: CollisionDetection = (args) => {
+  const pointerHits = pointerWithin(args);
+  const hits = pointerHits.length > 0 ? pointerHits : rectIntersection(args);
+  const columnHit = hits.find((h) => String(h.id).startsWith(COLUMN_PREFIX));
+  if (!columnHit) return hits;
+  const status = String(columnHit.id).slice(COLUMN_PREFIX.length);
+  const cardsInColumn = args.droppableContainers.filter(
+    (c) => !String(c.id).startsWith(COLUMN_PREFIX) && c.data.current?.status === status,
+  );
+  const cardHit = pointerHits.find((h) => !String(h.id).startsWith(COLUMN_PREFIX));
+  if (cardHit && cardsInColumn.some((c) => c.id === cardHit.id)) return [cardHit];
+  if (cardsInColumn.length === 0) return [columnHit];
+  const pointerY = args.pointerCoordinates?.y;
+  const lastCard = cardsInColumn
+    .map((c) => args.droppableRects.get(c.id))
+    .filter((r): r is NonNullable<typeof r> => Boolean(r))
+    .reduce((max, r) => Math.max(max, r.bottom), -Infinity);
+  if (pointerY !== undefined && pointerY > lastCard) return [columnHit];
+  return closestCenter({ ...args, droppableContainers: cardsInColumn });
+};
+
 interface SortableKanbanCardProps {
   task: TaskItem;
   onSelect: (task: TaskItem) => void;
@@ -64,13 +96,15 @@ function SortableKanbanCard({ task, onSelect, disabled }: SortableKanbanCardProp
     <div
       ref={setNodeRef}
       style={style}
-      className={cn("relative group/drag", isDragging && "opacity-40")}
+      // The whole card drags (6px threshold keeps a plain click opening the task).
+      onPointerDown={disabled ? undefined : (listeners?.onPointerDown as React.PointerEventHandler | undefined)}
+      className={cn("relative group/drag touch-none", !disabled && "cursor-grab active:cursor-grabbing", isDragging && "opacity-40")}
     >
       {!disabled && (
         <button
           type="button"
           {...attributes}
-          {...listeners}
+          onKeyDown={listeners?.onKeyDown as React.KeyboardEventHandler | undefined}
           aria-label={`Arrastar tarefa ${task.title}`}
           onClick={(e) => e.stopPropagation()}
           className="absolute right-2 top-2 z-10 rounded p-1 text-[var(--text-muted)] opacity-0 transition-opacity hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] group-hover/drag:opacity-100 focus:opacity-100 cursor-grab active:cursor-grabbing"
@@ -284,9 +318,9 @@ export function KanbanBoard({
     let targetStatus: TaskStatus = draggedTask.status;
     let targetPosition = 0;
 
-    if (overId.startsWith("column-")) {
-      targetStatus = overId.replace("column-", "") as TaskStatus;
-      targetPosition = grouped[targetStatus].length;
+    if (overId.startsWith(COLUMN_PREFIX)) {
+      targetStatus = overId.slice(COLUMN_PREFIX.length) as TaskStatus;
+      targetPosition = grouped[targetStatus].filter((t) => t.id !== draggedTask.id).length;
     } else {
       const overTask = tasks.find((t) => t.id === overId);
       if (!overTask) return;
@@ -296,7 +330,8 @@ export function KanbanBoard({
       targetPosition = overIndex >= 0 ? overIndex : colTasks.length;
     }
 
-    if (draggedTask.status === targetStatus && draggedTask.position === targetPosition) {
+    const currentIndex = grouped[draggedTask.status].findIndex((t) => t.id === draggedTask.id);
+    if (draggedTask.status === targetStatus && currentIndex === targetPosition) {
       return;
     }
 
@@ -371,7 +406,7 @@ export function KanbanBoard({
       <div className="hidden md:block">
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCorners}
+          collisionDetection={kanbanCollision}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
         >

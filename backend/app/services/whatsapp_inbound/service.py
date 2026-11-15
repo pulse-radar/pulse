@@ -180,6 +180,8 @@ class WhatsAppInboundService:
         created = await TaskService(self.session, org_id, timezone_name=str(tz)).create_task(payload, actor_id=user.id)
         task = await self.session.get(Task, created.id)
         lines = [f"✅ Tarefa criada: *{parsed.title}*", f"📅 {_fmt_due(task, tz)}"]
+        if parsed.corrected_year and task.due_at is not None:
+            lines.append(f"_O ano {parsed.corrected_year} já passou, então usei {parsed.due_local.year}._")
         if parsed.priority in PRIORITY_PT:
             lines.append(PRIORITY_PT[parsed.priority])
         if task.due_at is None:

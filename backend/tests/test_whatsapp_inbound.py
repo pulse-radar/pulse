@@ -35,6 +35,9 @@ NOW = datetime(2026, 11, 15, 10, 0, tzinfo=SP)  # Sunday
         ("depois de amanhã entregar orçamento 14h30", "Entregar orçamento", "2026-11-17 14:30", True, "MEDIUM"),
         ("às 8 abrir a loja", "Abrir a loja", "2026-11-16 08:00", True, "MEDIUM"),
         ("comprar café", "Comprar café", None, False, "MEDIUM"),
+        ("Viagem para Fortaleza marcada dia 28/11/2016 as 14:40.", "Viagem para Fortaleza marcada", "2026-11-28 14:40", True, "MEDIUM"),
+        ("prova 03/02/26 às 8h", "Prova", "2026-02-03 08:00", True, "MEDIUM"),
+        ("renovar alvará 15/03/2027", "Renovar alvará", "2027-03-15", False, "MEDIUM"),
     ],
 )
 def test_parser_portuguese(message, title, due, has_time, priority) -> None:
@@ -138,3 +141,9 @@ async def test_inbound_rate_limit(client: AsyncClient, db_session: AsyncSession,
     assert blocked.reply is None and blocked.kind == "IGNORED"
     user = await db_session.scalar(select(User).where(User.email == "flood@pulse.dev"))
     assert user.whatsapp_org_id is not None
+
+
+def test_past_year_is_reported_as_corrected() -> None:
+    p = parse_task_message("Viagem para Fortaleza marcada dia 28/11/2016 as 14:40", NOW)
+    assert p.corrected_year == 2016 and p.due_local.year == 2026
+    assert parse_task_message("renovar alvará 15/03/2027", NOW).corrected_year is None

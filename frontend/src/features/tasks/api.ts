@@ -95,6 +95,26 @@ export function useUpdateTask() {
   });
 }
 
+/** Same reordering the server does: remove from the old column, insert at `position`, renumber both. */
+export function applyMove(items: TaskItem[], taskId: string, status: TaskStatus, position: number): TaskItem[] {
+  const moving = items.find((t) => t.id === taskId);
+  if (!moving) return items;
+  const byPos = (a: TaskItem, b: TaskItem) => a.position - b.position;
+  const target = items.filter((t) => t.status === status && t.id !== taskId).sort(byPos);
+  const idx = Math.max(0, Math.min(position, target.length));
+  const moved = { ...moving, status, version: moving.version + 1 };
+  target.splice(idx, 0, moved);
+  const updated = new Map<string, TaskItem>();
+  target.forEach((t, i) => updated.set(t.id, { ...t, position: i }));
+  if (moving.status !== status) {
+    items
+      .filter((t) => t.status === moving.status && t.id !== taskId)
+      .sort(byPos)
+      .forEach((t, i) => updated.set(t.id, { ...t, position: i }));
+  }
+  return items.map((t) => updated.get(t.id) ?? t);
+}
+
 export function useMoveTask() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -110,19 +130,8 @@ export function useMoveTask() {
       });
 
       queryClient.setQueriesData<TaskListResponse>({ queryKey: ["tasks"] }, (old) => {
-        if (!old) return old;
-        return {
-          ...old,
-          items: old.items.map((item) =>
-            item.id === taskId
-              ? {
-                  ...item,
-                  status: payload.status,
-                  position: payload.position,
-                }
-              : item
-          ),
-        };
+        if (!old?.items) return old;
+        return { ...old, items: applyMove(old.items, taskId, payload.status, payload.position) };
       });
 
       return { previousQueries };
