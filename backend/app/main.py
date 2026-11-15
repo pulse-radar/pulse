@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -16,7 +17,15 @@ from app.core.redis import redis_manager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     configure_logging("DEBUG" if settings.debug else "INFO")
+    from app.integrations.whatsapp.registry import get_whatsapp_gateway
+
+    gateway = get_whatsapp_gateway()
+    start_task = asyncio.create_task(gateway.start()) if gateway is not None else None
     yield
+    if gateway is not None:
+        if start_task is not None and not start_task.done():
+            start_task.cancel()
+        await gateway.shutdown()
     await redis_manager.close()
 
 

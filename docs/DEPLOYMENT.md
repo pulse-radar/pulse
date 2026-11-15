@@ -155,3 +155,22 @@ pg_restore --no-owner --no-privileges -d "<URL_DO_BANCO_DESTINO>" pulse-AAAAMMDD
 ```
 
 Para voltar a produção a um backup: pause o serviço no Render, restaure no Supabase com `--clean --if-exists` e reative o serviço. Teste validado em 15/11/2026: dump do Supabase restaurado com 27 tabelas, contas, organizações e versão de migration íntegros.
+
+## Lembretes por WhatsApp (gratuito, conexão embutida)
+
+A própria API mantém uma sessão do WhatsApp Web (biblioteca `neonize`/whatsmeow — protocolo
+**não oficial**). Não há serviço extra nem custo; a sessão (chaves do aparelho) fica no
+PostgreSQL, no schema privado `whatsapp_session`, e sobrevive a reinícios e deploys.
+
+1. No Render, defina `WHATSAPP_PROVIDER=embedded` e `PLATFORM_ADMIN_EMAILS=<seu e-mail de login>`.
+2. Entre no PULSE com esse e-mail → **Configurações → WhatsApp da plataforma → Conectar WhatsApp**.
+3. No celular do número remetente: WhatsApp → **Aparelhos conectados → Conectar um aparelho** → leia o QR.
+4. Cada usuário confirma o próprio número em **Notificações → Preferências → WhatsApp** (código de 6 dígitos).
+
+Segurança e limites:
+- Só recebem mensagens números confirmados por código; só vão lembretes de prazo e novas atribuições.
+- Envio com intervalo mínimo (`WHATSAPP_MIN_SEND_INTERVAL_SECONDS`, padrão 4 s) e até 5 tentativas;
+  com o WhatsApp desconectado a fila espera até 24 h.
+- O schema `whatsapp_session` não é acessível pela Data API do Supabase (`anon`/`authenticated`);
+  ao conectar, a API ainda ativa RLS em qualquer tabela `whatsmeow_*` criada por engano em `public`.
+- Use um chip dedicado: contas que enviam em massa podem ser bloqueadas pelo WhatsApp.

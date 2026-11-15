@@ -49,7 +49,17 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     # Integrations (optional in foundation)
-    whatsapp_provider: str = "evolution"
+    # --- WhatsApp reminders ---
+    # "none": disabled. "embedded": the API process itself holds a WhatsApp Web session
+    # (unofficial protocol via neonize/whatsmeow), stored in PostgreSQL schema below.
+    whatsapp_provider: Literal["none", "embedded", "evolution"] = "none"
+    # Private schema (never exposed by Supabase's Data API) for the session keys.
+    whatsapp_session_schema: str = Field(default="whatsapp_session", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    # Minimum gap between two outgoing messages (reduces the risk of the number being banned).
+    whatsapp_min_send_interval_seconds: float = Field(default=4.0, ge=0, le=120)
+    whatsapp_verification_max_per_hour: int = Field(default=3, ge=1, le=20)
+    # Comma-separated e-mails allowed to pair/unpair the platform WhatsApp number.
+    platform_admin_emails: str = ""
     evolution_api_url: str = ""
     evolution_api_key: str = ""
     evolution_instance_name: str = ""
@@ -153,6 +163,21 @@ class Settings(BaseSettings):
         if self.db_statement_cache_size is not None:
             args["statement_cache_size"] = self.db_statement_cache_size
         return args
+
+    def is_platform_admin(self, email: str) -> bool:
+        allowed = {e.strip().lower() for e in self.platform_admin_emails.split(",") if e.strip()}
+        return email.strip().lower() in allowed
+
+    def whatsapp_session_dsn(self) -> str:
+        """libpq/pgx URL for the WhatsApp session store, pinned to its private schema."""
+        url = self.database_url
+        for prefix in ("postgresql+asyncpg://", "postgresql://", "postgres://"):
+            if url.startswith(prefix):
+                url = "postgres://" + url[len(prefix):]
+                break
+        params = [f"search_path={self.whatsapp_session_schema}"]
+        params.insert(0, "sslmode=require" if self.db_ssl else "sslmode=disable")
+        return url + ("&" if "?" in url else "?") + "&".join(params)
 
     @property
     def import_external_ai_active(self) -> bool:

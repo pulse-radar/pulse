@@ -49,6 +49,19 @@ async def kick_imports(budget_seconds: float = 60.0) -> None:
         logger.exception("Inline import processing failed")
 
 
+async def _send_whatsapp() -> dict | None:
+    from app.core.database import async_session_factory
+    from app.integrations.whatsapp.registry import get_whatsapp_gateway
+    from app.services.whatsapp import process_whatsapp_deliveries
+
+    gateway = get_whatsapp_gateway()
+    if gateway is None:
+        return None
+    async with async_session_factory() as session:
+        async with session.begin():
+            return await process_whatsapp_deliveries(session, gateway)
+
+
 async def run_tick(budget_seconds: float = 25.0) -> dict:
     global _last_purge
     if _tick_lock.locked():
@@ -61,6 +74,11 @@ async def run_tick(budget_seconds: float = 25.0) -> dict:
         except Exception:  # noqa: BLE001
             logger.exception("Tick: reminder batch failed")
             result["reminders"] = "error"
+        try:
+            result["whatsapp"] = await _send_whatsapp()
+        except Exception:  # noqa: BLE001
+            logger.exception("Tick: WhatsApp batch failed")
+            result["whatsapp"] = "error"
         try:
             result["imports"] = await _drain_imports(deadline)
         except Exception:  # noqa: BLE001

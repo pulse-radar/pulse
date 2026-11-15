@@ -2,10 +2,13 @@ import { Building2, LogOut, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
+import { useWhatsAppMe } from "@/features/whatsapp/api";
+import { WhatsAppGatewayCard } from "@/features/whatsapp/WhatsAppGatewayCard";
 import { Button, Card, ThemeToggle } from "@/shared/ui";
 
 export function SettingsPage() {
   const { user, organization, logout } = useAuth();
+  const whatsapp = useWhatsAppMe();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -43,6 +46,8 @@ export function SettingsPage() {
           </div>
         </div>
       </Card>
+
+      {whatsapp.data?.is_platform_admin && whatsapp.data.enabled && <WhatsAppGatewayCard />}
 
       <Card>
         <h2 className="text-base font-bold">Aparência</h2>

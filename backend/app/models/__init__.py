@@ -25,12 +25,13 @@ from app.models.task import (
     TaskLabelAssignment,
 )
 from app.models.team import Team, TeamMember
-from app.models.user import PasswordResetToken, User
+from app.models.user import PasswordResetToken, User, WhatsAppVerification
 
 __all__ = [
     "Base",
     "User",
     "PasswordResetToken",
+    "WhatsAppVerification",
     "Organization",
     "Membership",
     "Team",

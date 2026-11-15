@@ -1,0 +1,271 @@
+"""Embedded WhatsApp gateway: the API process itself holds a WhatsApp Web session.
+
+Uses neonize (Python bindings for whatsmeow). This is the unofficial WhatsApp Web
+protocol: free, but the paired number can be banned if it sends spam. Mitigations:
+messages are throttled, only go to numbers that confirmed a code, and only carry
+reminders the recipient opted into.
+
+The session (device keys) is stored in PostgreSQL inside a private schema, so it
+survives restarts/deploys on hosts without a persistent disk (Render free tier).
+neonize is imported lazily: environments with WHATSAPP_PROVIDER=none never load it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import sys
+import time
+import types
+from datetime import UTC, datetime
+
+from sqlalchemy import text
+
+from app.core.config import Settings
+from app.integrations.whatsapp.base import (
+    WhatsAppDeliveryResult,
+    WhatsAppGateway,
+    WhatsAppGatewayStatus,
+)
+
+logger = logging.getLogger("pulse.whatsapp")
+
+CLIENT_ID = "pulse-whatsapp"
+
+
+def _ensure_magic_importable() -> None:
+    """neonize imports python-magic (libmagic) for media MIME sniffing at import time.
+
+    PULSE only sends text, so when the system library is missing we install a tiny
+    stand-in instead of failing to start.
+    """
+    try:
+        import magic  # noqa: F401
+    except Exception:  # noqa: BLE001 — ImportError or OSError from the loader
+        stub = types.ModuleType("magic")
+        stub.from_buffer = lambda *_a, **_k: "application/octet-stream"  # type: ignore[attr-defined]
+        stub.from_file = lambda *_a, **_k: "application/octet-stream"  # type: ignore[attr-defined]
+        sys.modules["magic"] = stub
+        logger.info("libmagic not available: using a stub (text-only messaging)")
+
+
+class EmbeddedWhatsAppGateway(WhatsAppGateway):
+    name = "embedded"
+
+    def __init__(self, settings: Settings, engine=None) -> None:
+        self.settings = settings
+        self._engine = engine
+        self._client = None
+        self._state = "idle"
+        self._qr: str | None = None
+        self._qr_at: datetime | None = None
+        self._phone: str | None = None
+        self._last_error: str | None = None
+        self._send_lock = asyncio.Lock()
+        self._lifecycle_lock = asyncio.Lock()
+        self._last_send = 0.0
+        self._jid_cache: dict[str, object] = {}
+
+    # ------------------------------------------------------------------ status
+    def status(self) -> WhatsAppGatewayStatus:
+        state = self._state
+        if state == "connected" and self._client is not None:
+            try:
+                if not self._client.is_connected:
+                    state = "connecting"
+            except Exception:  # noqa: BLE001
+                pass
+        return WhatsAppGatewayStatus(
+            provider=self.name,
+            state=state,
+            qr=self._qr if state == "pairing" else None,
+            qr_generated_at=self._qr_at if state == "pairing" else None,
+            phone=self._phone,
+            last_error=self._last_error,
+        )
+
+    # --------------------------------------------------------------- lifecycle
+    def _get_engine(self):
+        if self._engine is None:
+            from app.core.database import engine
+
+            self._engine = engine
+        return self._engine
+
+    async def _session_exists(self) -> bool:
+        schema = self.settings.whatsapp_session_schema
+        async with self._get_engine().connect() as conn:
+            exists = await conn.scalar(
+                text("SELECT to_regclass(:t) IS NOT NULL"), {"t": f"{schema}.whatsmeow_device"}
+            )
+            if not exists:
+                return False
+            return bool(await conn.scalar(text(f'SELECT count(*) FROM "{schema}".whatsmeow_device')))
+
+    async def secure_stray_tables(self) -> int:
+        """Defense in depth: lock any whatsmeow table that ended up in `public`."""
+        async with self._get_engine().begin() as conn:
+            rows = await conn.execute(
+                text(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = 'public' "
+                    "AND tablename LIKE 'whatsmeow%' AND NOT rowsecurity"
+                )
+            )
+            names = [r[0] for r in rows]
+            for name in names:
+                await conn.execute(text(f'ALTER TABLE public."{name}" ENABLE ROW LEVEL SECURITY'))
+        if names:
+            logger.error("WhatsApp session tables were created in public; RLS enabled on %s", names)
+        return len(names)
+
+    async def start(self) -> None:
+        """Reconnect a previously paired session; never starts pairing on its own."""
+        try:
+            if await self._session_exists():
+                await self._connect()
+            else:
+                self._state = "idle"
+        except Exception as exc:  # noqa: BLE001 — never crash the API because of WhatsApp
+            self._state = "error"
+            self._last_error = f"Falha ao iniciar: {exc}"[:300]
+            logger.exception("WhatsApp gateway start failed")
+
+    async def pair(self) -> None:
+        """Start (or restart) pairing so a fresh QR code is produced."""
+        if self._state == "connected":
+            return
+        await self._connect(force_new=True)
+
+    async def _connect(self, force_new: bool = False) -> None:
+        async with self._lifecycle_lock:
+            if self._client is not None:
+                if not force_new:
+                    return
+                await self._stop_client()
+            _ensure_magic_importable()
+            from neonize.aioze.client import NewAClient
+            from neonize.aioze.events import (
+                ConnectedEv,
+                ConnectFailureEv,
+                LoggedOutEv,
+                PairStatusEv,
+                StreamReplacedEv,
+                TemporaryBanEv,
+            )
+
+            client = NewAClient(self.settings.whatsapp_session_dsn(), uuid=CLIENT_ID)
+
+            @client.event.qr
+            async def _on_qr(_c, data: bytes) -> None:
+                self._qr = data.decode(errors="ignore")
+                self._qr_at = datetime.now(UTC)
+                self._state = "pairing"
+
+            @client.event(PairStatusEv)
+            async def _on_pair(_c, ev) -> None:
+                if getattr(ev, "Error", ""):
+                    self._last_error = f"Pareamento falhou: {ev.Error}"[:300]
+                else:
+                    self._state = "connecting"
+                    self._qr = None
+
+            @client.event(ConnectedEv)
+            async def _on_connected(c, _ev) -> None:
+                self._state = "connected"
+                self._qr = None
+                self._last_error = None
+                try:
+                    me = await c.get_me()
+                    self._phone = me.JID.User or None
+                except Exception:  # noqa: BLE001
+                    pass
+                logger.info("WhatsApp connected")
+                try:
+                    await self.secure_stray_tables()
+                except Exception:  # noqa: BLE001
+                    logger.exception("Could not verify WhatsApp session tables")
+
+            @client.event(LoggedOutEv)
+            async def _on_logged_out(_c, _ev) -> None:
+                self._state = "logged_out"
+                self._phone = None
+                self._last_error = "O número foi desconectado pelo celular. Conecte novamente."
+                logger.warning("WhatsApp logged out")
+
+            @client.event(StreamReplacedEv)
+            async def _on_replaced(_c, _ev) -> None:
+                self._state = "error"
+                self._last_error = "Sessão aberta em outro servidor."
+
+            @client.event(TemporaryBanEv)
+            async def _on_ban(_c, ev) -> None:
+                self._state = "error"
+                self._last_error = f"Número temporariamente bloqueado pelo WhatsApp: {ev}"[:300]
+                logger.error("WhatsApp temporary ban: %s", ev)
+
+            @client.event(ConnectFailureEv)
+            async def _on_fail(_c, ev) -> None:
+                self._last_error = f"Falha de conexão: {ev}"[:300]
+
+            self._client = client
+            self._jid_cache.clear()
+            self._state = "connecting"
+            self._last_error = None
+            await client.connect()
+
+    async def _stop_client(self) -> None:
+        client, self._client = self._client, None
+        if client is None:
+            return
+        try:
+            await client.disconnect()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            await client.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+    async def logout(self) -> None:
+        async with self._lifecycle_lock:
+            if self._client is not None:
+                try:
+                    await self._client.logout()
+                except Exception:  # noqa: BLE001
+                    logger.exception("WhatsApp logout failed")
+                await self._stop_client()
+            self._state = "idle"
+            self._phone = None
+            self._qr = None
+
+    async def shutdown(self) -> None:
+        async with self._lifecycle_lock:
+            await self._stop_client()
+
+    # ----------------------------------------------------------------- sending
+    async def send_text(self, phone: str, text_: str) -> WhatsAppDeliveryResult:
+        client = self._client
+        if client is None or self._state != "connected":
+            return WhatsAppDeliveryResult(False, self.name, error="WhatsApp não está conectado.")
+        async with self._send_lock:
+            wait = self.settings.whatsapp_min_send_interval_seconds - (time.monotonic() - self._last_send)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                jid = self._jid_cache.get(phone)
+                if jid is None:
+                    found = await client.is_on_whatsapp(phone)
+                    match = next((r for r in found if r.IsIn), None)
+                    if match is None:
+                        return WhatsAppDeliveryResult(
+                            False, self.name, error="Este número não tem WhatsApp.", retryable=False
+                        )
+                    jid = match.JID
+                    self._jid_cache[phone] = jid
+                resp = await client.send_message(jid, text_)
+                return WhatsAppDeliveryResult(True, self.name, external_message_id=getattr(resp, "ID", None))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("WhatsApp send failed: %s", exc)
+                return WhatsAppDeliveryResult(False, self.name, error=str(exc)[:300])
+            finally:
+                self._last_send = time.monotonic()

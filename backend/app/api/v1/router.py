@@ -11,6 +11,7 @@ from app.api.v1.organizations import router as organizations_router
 from app.api.v1.projects import router as projects_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.teams import router as teams_router
+from app.api.v1.whatsapp import router as whatsapp_router
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(auth_router)
@@ -24,3 +25,4 @@ api_v1_router.include_router(invitations_router)
 api_v1_router.include_router(notifications_router)
 api_v1_router.include_router(calendar_router)
 api_v1_router.include_router(imports_router)
+api_v1_router.include_router(whatsapp_router)

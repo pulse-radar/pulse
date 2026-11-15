@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, PulseError
 from app.domain.deadline import TaskDeadlineService, resolve_zoneinfo
 from app.domain.enums import DeadlineState, NotificationChannel, NotificationStatus, RiskLevel, TaskStatus
 from app.models.notification import (
@@ -165,6 +165,14 @@ class NotificationService:
         pref = res.scalar_one()
 
         data = payload.model_dump(exclude_unset=True)
+        if data.get("whatsapp_enabled"):
+            user_obj = await self.session.scalar(select(User).where(User.id == user_id))
+            if user_obj is None or not user_obj.whatsapp_phone or user_obj.whatsapp_verified_at is None:
+                raise PulseError(
+                    code="WHATSAPP_NOT_VERIFIED",
+                    message="Confirme seu número de WhatsApp antes de ativar este canal.",
+                    status_code=400,
+                )
         for field, value in data.items():
             setattr(pref, field, value)
 
@@ -229,6 +237,19 @@ class NotificationService:
                 )
             )
         await self.session.flush()
+
+        if pref.whatsapp_enabled and result.status == NotificationStatus.SENT and result.external_id:
+            from app.services.whatsapp import enqueue_whatsapp_delivery
+
+            await enqueue_whatsapp_delivery(
+                self.session,
+                organization_id=self.organization_id,
+                user_id=user_id,
+                notification_id=UUID(result.external_id),
+                notification_type=notification_type,
+                idempotency_key=idempotency_key,
+                reminder_id=reminder_id,
+            )
 
     async def get_operational_digest(
         self, user_id: UUID, period: str = "daily"

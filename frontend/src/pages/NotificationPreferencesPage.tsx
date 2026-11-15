@@ -8,6 +8,7 @@ import {
   useUpdateNotificationPreferences,
   useWorkerStatus,
 } from "@/features/notifications/api";
+import { WhatsAppChannel } from "@/features/whatsapp/WhatsAppChannel";
 import { ApiError } from "@/shared/lib/api-client";
 import { Button, Card, Skeleton, useToast } from "@/shared/ui";
 
@@ -277,10 +278,7 @@ export function NotificationPreferencesPage() {
               </span>
             </label>
 
-            <div className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 px-3 py-2 text-[var(--text-muted)]">
-              <span>WhatsApp (Evolution API)</span>
-              <span className="text-xs">Preparado · Integração na próxima etapa</span>
-            </div>
+            <WhatsAppChannel enabled={prefsQuery.data?.whatsapp_enabled ?? false} />
 
             <div className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 px-3 py-2 text-[var(--text-muted)]">
               <span>E-mail</span>

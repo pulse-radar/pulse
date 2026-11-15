@@ -66,6 +66,7 @@ class NotificationPreferenceUpdate(BaseModel):
     notify_participating: bool | None = None
     notify_project_watched: bool | None = None
     in_app_enabled: bool | None = None
+    whatsapp_enabled: bool | None = None
     digest_daily_enabled: bool | None = None
     digest_weekly_enabled: bool | None = None
 

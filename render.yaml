@@ -61,6 +61,13 @@ services:
       # Uploads go through the Cloudflare Worker proxy (100 MB request limit on the free plan).
       - key: IMPORT_MAX_FILE_BYTES
         value: "10485760"
+      # WhatsApp reminders: the API holds the WhatsApp Web session itself (session keys in
+      # the private Postgres schema "whatsapp_session"). Pair the number in Configurações.
+      - key: WHATSAPP_PROVIDER
+        value: embedded
+      # Comma-separated e-mails allowed to pair/unpair the platform WhatsApp number.
+      - key: PLATFORM_ADMIN_EMAILS
+        sync: false
       - key: AI_PROVIDER
         value: none
       - key: IMPORT_AI_EXTERNAL_ENABLED
