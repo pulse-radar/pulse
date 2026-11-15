@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   Sparkles,
   type LucideIcon,
+  MonitorPlay,
 } from "lucide-react";
 import { motion, type Variants } from "motion/react";
 import { useNavigate, useOutletContext } from "react-router-dom";
@@ -309,6 +310,10 @@ export function DashboardPage() {
                 <Button type="button" variant="secondary" onClick={() => navigate("/import")}>
                   <FileUp className="h-4 w-4" aria-hidden="true" />
                   Importar
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => navigate("/tv")}>
+                  <MonitorPlay className="h-4 w-4" aria-hidden="true" />
+                  Modo TV
                 </Button>
                 {counts.overdue > 0 && (
                   <Button type="button" variant="ghost" onClick={() => navigate("/tasks")}>

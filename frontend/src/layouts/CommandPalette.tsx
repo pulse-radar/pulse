@@ -7,6 +7,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   LogOut,
+  MonitorPlay,
   Plus,
   Search,
   Settings,
@@ -114,6 +115,16 @@ export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPalet
         icon: Bell,
         action: () => {
           navigate("/notifications");
+          onClose();
+        },
+      },
+      {
+        id: "go-tv",
+        label: "Abrir Modo TV (tela cheia)",
+        group: "Navegação",
+        icon: MonitorPlay,
+        action: () => {
+          navigate("/tv");
           onClose();
         },
       },

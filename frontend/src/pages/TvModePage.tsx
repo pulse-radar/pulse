@@ -1,0 +1,383 @@
+import { useQuery } from "@tanstack/react-query";
+import { AlarmClock, CalendarClock, Flame, Maximize2, Minimize2, Pause, Play, ShieldAlert, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
+import { useAuth } from "@/features/auth/AuthProvider";
+import { PulseMark } from "@/features/auth/PulseLogo";
+import { useOrganizationMembers } from "@/features/tasks/api";
+import type { OperationalDigest, TaskItem } from "@/features/tasks/types";
+import { apiRequest } from "@/shared/lib/api-client";
+import { cn } from "@/shared/lib/cn";
+import { CountUp, UserAvatar } from "@/shared/ui";
+
+const SCENE_MS = 12_000;
+const PER_PAGE = 6;
+const REFRESH_MS = 60_000;
+
+type SceneKey = "overdue" | "today" | "upcoming";
+
+const SCENES: Record<SceneKey, { title: string; empty: string; icon: typeof Flame; tone: string; glow: string; bar: string }> = {
+  overdue: {
+    title: "Atrasadas",
+    empty: "Nenhuma tarefa atrasada. 👏",
+    icon: Flame,
+    tone: "text-rose-300",
+    glow: "shadow-[0_0_60px_-12px_rgba(244,63,94,0.55)] border-rose-400/30",
+    bar: "bg-rose-400",
+  },
+  today: {
+    title: "Vencem hoje",
+    empty: "Nada vence hoje.",
+    icon: AlarmClock,
+    tone: "text-amber-300",
+    glow: "shadow-[0_0_60px_-12px_rgba(251,191,36,0.5)] border-amber-300/30",
+    bar: "bg-amber-300",
+  },
+  upcoming: {
+    title: "Próximos dias",
+    empty: "Agenda livre nos próximos dias.",
+    icon: CalendarClock,
+    tone: "text-cyan-300",
+    glow: "shadow-[0_0_60px_-12px_rgba(34,211,238,0.5)] border-cyan-300/30",
+    bar: "bg-cyan-300",
+  },
+};
+
+const WEEKDAY = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+const TIME = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const SHORT = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+
+const capitalizeFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+function dueLabel(task: TaskItem, scene: SceneKey): string {
+  if (!task.due_at) return "Sem prazo";
+  const due = new Date(task.due_at);
+  if (scene === "overdue") {
+    const days = Math.max(1, Math.round((task.overdue_seconds ?? 0) / 86400));
+    return task.overdue_seconds && task.overdue_seconds < 86400 ? `Atrasada desde ${TIME.format(due)}` : `${days} dia${days > 1 ? "s" : ""} de atraso`;
+  }
+  if (scene === "today") return task.due_has_time ? `Até ${TIME.format(due)}` : "Hoje (dia todo)";
+  return SHORT.format(due).replace(".", "") + (task.due_has_time ? ` · ${TIME.format(due)}` : "");
+}
+
+function useClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
+}
+
+/** Keep the screen awake while the TV mode is open (where the browser supports it). */
+function useWakeLock() {
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+    const acquire = () => {
+      nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => undefined);
+    };
+    acquire();
+    const onVisible = () => document.visibilityState === "visible" && acquire();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      void lock?.release().catch(() => undefined);
+    };
+  }, []);
+}
+
+function TaskTile({ task, scene, avatar, index }: { task: TaskItem; scene: SceneKey; avatar?: string | null; index: number }) {
+  const meta = SCENES[scene];
+  const reduce = useReducedMotion();
+  return (
+    <motion.article
+      layout
+      initial={reduce ? false : { opacity: 0, y: 28, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={reduce ? { opacity: 0 } : { opacity: 0, y: -20, scale: 0.97 }}
+      transition={{ duration: 0.55, delay: reduce ? 0 : index * 0.07, ease: [0.22, 1, 0.36, 1] }}
+      className={cn("relative flex min-h-0 flex-col justify-between overflow-hidden rounded-3xl border bg-white/[0.04] p-[2.2vh] backdrop-blur-md", meta.glow)}
+    >
+      {task.project && (
+        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5" style={{ backgroundColor: task.project.color }} />
+      )}
+      <div className="min-w-0">
+        <div className="flex items-center justify-between gap-3">
+          <span className={cn("text-[1.6vh] font-semibold uppercase tracking-[0.18em]", meta.tone)}>{dueLabel(task, scene)}</span>
+          {(task.priority === "URGENT" || task.priority === "HIGH") && (
+            <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[1.4vh] font-bold uppercase tracking-wider text-rose-200">
+              {task.priority === "URGENT" ? "Urgente" : "Alta"}
+            </span>
+          )}
+        </div>
+        <h3 className="mt-[1vh] line-clamp-2 text-[2.9vh] font-bold leading-tight text-white">{task.title}</h3>
+        {task.project && <p className="mt-[0.6vh] truncate text-[1.6vh] text-slate-400">{task.project.name}</p>}
+      </div>
+      <div className="mt-[1.6vh] flex items-center gap-3">
+        <UserAvatar name={task.assignee?.full_name ?? "?"} url={avatar} size={40} />
+        <span className="truncate text-[1.9vh] font-medium text-slate-200">{task.assignee?.full_name ?? "Sem responsável"}</span>
+        {task.risk_level === "HIGH" || task.risk_level === "CRITICAL" ? (
+          <span className="ml-auto inline-flex items-center gap-1 text-[1.5vh] font-semibold text-amber-200">
+            <ShieldAlert className="h-[1.8vh] w-[1.8vh]" aria-hidden="true" />
+            Risco {task.risk_score}%
+          </span>
+        ) : null}
+      </div>
+    </motion.article>
+  );
+}
+
+/** Full-screen "office TV / screensaver": today's work, rotating on its own. */
+export function TvModePage() {
+  const navigate = useNavigate();
+  const { organization } = useAuth();
+  const now = useClock();
+  const reduce = useReducedMotion();
+  useWakeLock();
+
+  const digest = useQuery({
+    queryKey: ["tv", "digest"],
+    queryFn: () => apiRequest<OperationalDigest>("/api/v1/calendar/digest?period=daily"),
+    refetchInterval: REFRESH_MS,
+    refetchIntervalInBackground: true,
+  });
+  const members = useOrganizationMembers();
+  const avatars = useMemo(
+    () => new Map((members.data ?? []).map((m) => [m.user_id, m.avatar_url])),
+    [members.data],
+  );
+
+  const pages = useMemo(() => {
+    const d = digest.data;
+    const out: { scene: SceneKey; items: TaskItem[]; page: number; pages: number }[] = [];
+    if (!d) return out;
+    const upcoming = d.upcoming.filter((t) => t.status !== "DONE");
+    (
+      [
+        ["overdue", d.overdue],
+        ["today", d.due_today],
+        ["upcoming", upcoming],
+      ] as [SceneKey, TaskItem[]][]
+    ).forEach(([scene, items]) => {
+      const total = Math.max(1, Math.ceil(items.length / PER_PAGE));
+      for (let p = 0; p < total; p++) out.push({ scene, items: items.slice(p * PER_PAGE, (p + 1) * PER_PAGE), page: p + 1, pages: total });
+    });
+    return out;
+  }, [digest.data]);
+
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
+  const current = pages.length ? pages[index % pages.length] : null;
+
+  const next = useCallback(() => setIndex((i) => (pages.length ? (i + 1) % pages.length : 0)), [pages.length]);
+  const prev = useCallback(() => setIndex((i) => (pages.length ? (i - 1 + pages.length) % pages.length : 0)), [pages.length]);
+
+  useEffect(() => {
+    if (paused || pages.length <= 1) return;
+    const id = window.setTimeout(next, SCENE_MS);
+    return () => window.clearTimeout(id);
+  }, [index, paused, pages.length, next]);
+
+  const exit = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    navigate("/dashboard");
+  }, [navigate]);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const onFs = () => setFullscreen(Boolean(document.fullscreenElement));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.fullscreenElement) exit();
+      else if (e.key === "ArrowRight") next();
+      else if (e.key === "ArrowLeft") prev();
+      else if (e.key === " ") {
+        e.preventDefault();
+        setPaused((p) => !p);
+      } else if (e.key.toLowerCase() === "f") toggleFullscreen();
+    };
+    document.addEventListener("fullscreenchange", onFs);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFs);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [exit, next, prev, toggleFullscreen]);
+
+  const d = digest.data;
+  const ticker = d ? [...d.overdue, ...d.due_today] : [];
+  const meta = current ? SCENES[current.scene] : SCENES.today;
+  const SceneIcon = meta.icon;
+  const kpis = [
+    { label: "Atrasadas", value: d?.overdue.length ?? 0, tone: "text-rose-300" },
+    { label: "Vencem hoje", value: d?.due_today.length ?? 0, tone: "text-amber-300" },
+    { label: "Próximos 3 dias", value: d?.upcoming.length ?? 0, tone: "text-cyan-300" },
+    { label: "Em risco", value: d?.critical_risk.length ?? 0, tone: "text-violet-300" },
+  ];
+
+  return (
+    <div className="dark fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[#05060f] text-white" role="region" aria-label="Modo TV">
+      {/* Ambient light that drifts slowly (also avoids burn-in on office screens). */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <motion.div
+          className="absolute -left-[10vw] -top-[20vh] h-[70vh] w-[60vw] rounded-full bg-indigo-600/25 blur-[120px]"
+          animate={reduce ? undefined : { x: [0, 120, 0], y: [0, 60, 0] }}
+          transition={{ duration: 40, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <motion.div
+          className="absolute -bottom-[25vh] right-[-10vw] h-[70vh] w-[55vw] rounded-full bg-cyan-500/20 blur-[120px]"
+          animate={reduce ? undefined : { x: [0, -140, 0], y: [0, -50, 0] }}
+          transition={{ duration: 46, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,rgba(5,6,15,0.65)_80%)]" />
+      </div>
+
+      {/* Header */}
+      <header className="relative flex items-center justify-between gap-6 px-[3vw] pt-[3vh]">
+        <div className="flex min-w-0 items-center gap-4">
+          <PulseMark size={52} />
+          <div className="min-w-0">
+            <p className="truncate text-[2.4vh] font-bold tracking-[0.2em]">PULSE</p>
+            <p className="truncate text-[1.7vh] text-slate-400">{organization?.name}</p>
+          </div>
+          <span className="ml-3 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[1.5vh] font-semibold text-emerald-200">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+            </span>
+            Ao vivo
+          </span>
+        </div>
+        <div className="text-right">
+          <p className="font-mono text-[6.5vh] font-bold leading-none tabular-nums">
+            {TIME.format(now)}
+            <span className="text-[3.2vh] text-slate-500">:{String(now.getSeconds()).padStart(2, "0")}</span>
+          </p>
+          <p className="mt-1 text-[1.9vh] text-slate-300">{capitalizeFirst(WEEKDAY.format(now))}</p>
+        </div>
+      </header>
+
+      {/* KPIs */}
+      <section aria-label="Indicadores" className="relative grid grid-cols-4 gap-[1.5vw] px-[3vw] pt-[3vh]">
+        {kpis.map((k) => (
+          <div key={k.label} className="rounded-3xl border border-white/10 bg-white/[0.04] px-[1.6vw] py-[1.8vh] backdrop-blur-md">
+            <p className="text-[1.6vh] font-semibold uppercase tracking-[0.18em] text-slate-400">{k.label}</p>
+            <CountUp value={k.value} className={cn("mt-1 block font-mono text-[6vh] font-bold leading-none tabular-nums", k.tone)} />
+          </div>
+        ))}
+      </section>
+
+      {/* Scene */}
+      <main className="relative flex min-h-0 flex-1 flex-col px-[3vw] pt-[3vh]">
+        <div className="flex items-center justify-between">
+          <AnimatePresence mode="wait">
+            <motion.h2
+              key={current ? `${current.scene}-${current.page}` : "loading"}
+              initial={reduce ? false : { opacity: 0, x: -24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 24 }}
+              transition={{ duration: 0.4 }}
+              className={cn("flex items-center gap-3 text-[3.6vh] font-bold", meta.tone)}
+            >
+              <SceneIcon className="h-[3.6vh] w-[3.6vh]" aria-hidden="true" />
+              {meta.title}
+              {current && current.pages > 1 && (
+                <span className="text-[2vh] font-medium text-slate-500">
+                  {current.page}/{current.pages}
+                </span>
+              )}
+            </motion.h2>
+          </AnimatePresence>
+          <div className="flex items-center gap-2" aria-hidden="true">
+            {pages.map((p, i) => (
+              <span
+                key={`${p.scene}-${p.page}`}
+                className={cn("h-2 rounded-full transition-all duration-500", i === index % Math.max(1, pages.length) ? cn("w-8", SCENES[p.scene].bar) : "w-2 bg-white/20")}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-[2vh] min-h-0 flex-1">
+          {digest.isLoading ? (
+            <p className="text-[2.4vh] text-slate-400">Carregando o painel…</p>
+          ) : current && current.items.length === 0 ? (
+            <motion.p
+              key={`empty-${current.scene}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="flex h-full items-center justify-center text-[4vh] font-semibold text-slate-300"
+            >
+              {meta.empty}
+            </motion.p>
+          ) : (
+            <div className="grid h-full grid-cols-3 grid-rows-2 gap-[1.5vw]">
+              <AnimatePresence mode="popLayout">
+                {current?.items.map((t, i) => (
+                  <TaskTile key={`${current.scene}-${current.page}-${t.id}`} task={t} scene={current.scene} avatar={t.assignee ? avatars.get(t.assignee.id) : null} index={i} />
+                ))}
+              </AnimatePresence>
+            </div>
+          )}
+        </div>
+
+        {/* scene timer */}
+        {!paused && pages.length > 1 && (
+          <div className="mt-[2vh] h-1 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+            <motion.div
+              key={index}
+              className={cn("h-full", meta.bar)}
+              initial={{ width: "0%" }}
+              animate={{ width: "100%" }}
+              transition={{ duration: SCENE_MS / 1000, ease: "linear" }}
+            />
+          </div>
+        )}
+      </main>
+
+      {/* Ticker */}
+      <footer className="relative mt-[2vh] overflow-hidden border-t border-white/10 bg-black/30 py-[1.6vh]">
+        {ticker.length > 0 ? (
+          <motion.div
+            className="flex w-max gap-12 whitespace-nowrap pl-[100vw] text-[2vh] text-slate-300"
+            animate={reduce ? undefined : { x: ["0%", "-100%"] }}
+            transition={{ duration: Math.max(30, ticker.length * 6), repeat: Infinity, ease: "linear" }}
+          >
+            {ticker.map((t) => (
+              <span key={t.id} className="inline-flex items-center gap-2">
+                <span className={t.deadline_state === "OVERDUE" ? "text-rose-300" : "text-amber-300"}>●</span>
+                {t.due_at && t.due_has_time ? <strong className="font-mono">{TIME.format(new Date(t.due_at))}</strong> : null}
+                {t.title}
+                {t.assignee && <span className="text-slate-500">— {t.assignee.full_name.split(" ")[0]}</span>}
+              </span>
+            ))}
+          </motion.div>
+        ) : (
+          <p className="text-center text-[2vh] text-slate-400">Tudo em dia por aqui. Bom trabalho, equipe! ✨</p>
+        )}
+      </footer>
+
+      {/* Controls (fade in on hover) */}
+      <div className="group fixed right-4 top-4 z-10">
+        <div className="flex gap-2 opacity-0 transition-opacity duration-300 group-hover:opacity-100 focus-within:opacity-100">
+          <button type="button" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Continuar" : "Pausar"} className="rounded-full bg-white/10 p-2.5 text-white backdrop-blur hover:bg-white/20 cursor-pointer">
+            {paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
+          </button>
+          <button type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Sair da tela cheia" : "Tela cheia"} className="rounded-full bg-white/10 p-2.5 text-white backdrop-blur hover:bg-white/20 cursor-pointer">
+            {fullscreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+          </button>
+          <button type="button" onClick={exit} aria-label="Sair do Modo TV" className="rounded-full bg-white/10 p-2.5 text-white backdrop-blur hover:bg-white/20 cursor-pointer">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
