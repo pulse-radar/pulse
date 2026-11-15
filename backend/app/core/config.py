@@ -107,6 +107,8 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_database_url(cls, value: str) -> str:
         """Accept provider URLs (postgres://, postgresql://) and force the asyncpg driver."""
+        # Dashboards with multi-line inputs can append a newline/space: never part of a URL.
+        value = value.strip()
         for prefix in ("postgres://", "postgresql://"):
             if value.startswith(prefix):
                 value = "postgresql+asyncpg://" + value[len(prefix):]

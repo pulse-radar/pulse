@@ -16,6 +16,9 @@ def test_supabase_url_is_normalized_for_asyncpg() -> None:
     assert s.database_url == "postgresql+asyncpg://postgres.ref:pw@aws-0-sa-east-1.pooler.supabase.com:5432/postgres"
     assert s.asyncpg_connect_args() == {"ssl": "require"}
     assert Settings(database_url="postgres://u:p@h/db").database_url == "postgresql+asyncpg://u:p@h/db"
+    # Values pasted into multi-line dashboard fields may carry a trailing newline.
+    assert Settings(database_url="postgresql://u:p@h:5432/postgres
+ ").database_url.endswith("/postgres")
     pooled = Settings(database_url="postgresql://u:p@h:6543/db", db_statement_cache_size=0)
     assert pooled.asyncpg_connect_args() == {"statement_cache_size": 0}
 
