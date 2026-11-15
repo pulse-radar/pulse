@@ -100,3 +100,58 @@ Verifique em **Workers → pulse-cron → Logs** as linhas `tick -> 200` a cada 
 - **Sem Redis:** o logout limpa os cookies, mas um *access token* já emitido continua válido até expirar (30 min); o rate limit horário de importações fica desativado (o limite de jobs ativos por usuário continua). Para habilitar, crie um Redis (ex.: Render Key Value ou Upstash) e defina `REDIS_URL`.
 - Lembretes e importações dependem do cron do Cloudflare; se ele parar, o Render volta a "dormir" após 15 min e o processamento só ocorre em uploads.
 - Deploys no plano free levam alguns minutos e reiniciam a instância (sem perda de dados: estado no Supabase e no R2).
+
+## CI (GitHub Actions)
+
+`.github/workflows/ci.yml` roda a cada push e pull request:
+
+- **Backend:** lint de erros graves (`ruff --select E9,F63,F7,F82`) e `pytest`.
+- **Frontend:** `npm ci`, `typecheck`, `npm test` (Vitest) e `npm run build`.
+- **Workers:** checagem de sintaxe de `frontend/worker/*` e `infra/cloudflare-cron`.
+
+O Render só publica a API depois que esses checks passam (`autoDeployTrigger: checksPass` no `render.yaml`). Confira em **Render → pulse-api → Settings → Build & Deploy → Auto-Deploy**: deve aparecer *After CI Checks Pass*.
+
+> O frontend (Cloudflare Workers Builds) ainda publica a cada push na `main`, sem esperar o CI.
+
+## Backups do banco
+
+`.github/workflows/backup.yml` roda todo dia às 03:00 (horário de Brasília) e também pode ser disparado manualmente em **Actions → Database backup → Run workflow**:
+
+1. `pg_dump` (cliente PostgreSQL 17) do schema `public` do Supabase, formato custom;
+2. verificação do arquivo (`pg_restore --list` precisa listar `users` e `alembic_version`);
+3. envio para `s3://<R2_BACKUP_BUCKET>/db/pulse-AAAAMMDD-HHMM.dump`;
+4. remoção dos backups com mais de 30 dias.
+
+### Configuração (uma vez)
+
+1. Cloudflare → **R2 → Create bucket** `pulse-backups` (privado, sem acesso público).
+2. **R2 → Manage API tokens → Create API token** com *Object Read & Write* **somente** no bucket `pulse-backups` (token separado do `pulse-imports`).
+3. GitHub → repositório → **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret | Valor |
+| :--- | :--- |
+| `SUPABASE_DB_URL` | a mesma connection string do Session pooler usada no Render |
+| `R2_ACCOUNT_ID` | Account ID do Cloudflare |
+| `R2_BACKUP_BUCKET` | `pulse-backups` |
+| `R2_BACKUP_ACCESS_KEY_ID` | Access Key ID do token do bucket de backups |
+| `R2_BACKUP_SECRET_ACCESS_KEY` | Secret Access Key do token do bucket de backups |
+
+4. Rode **Actions → Database backup → Run workflow** e confira o arquivo no bucket.
+
+### Restaurar
+
+O dump contém só o schema `public` (tabelas do PULSE). Restaure sempre primeiro em um banco de teste para conferir:
+
+```bash
+# 1. baixar o backup desejado (credenciais do token de backups)
+aws s3 cp s3://pulse-backups/db/pulse-AAAAMMDD-HHMM.dump . \
+  --endpoint-url https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+
+# 2. conferir o conteúdo
+pg_restore --list pulse-AAAAMMDD-HHMM.dump | grep "TABLE DATA"
+
+# 3. restaurar em um banco vazio (PostgreSQL 17+; ignore o aviso "schema public already exists")
+pg_restore --no-owner --no-privileges -d "<URL_DO_BANCO_DESTINO>" pulse-AAAAMMDD-HHMM.dump
+```
+
+Para voltar a produção a um backup: pause o serviço no Render, restaure no Supabase com `--clean --if-exists` e reative o serviço. Teste validado em 15/11/2026: dump do Supabase restaurado com 27 tabelas, contas, organizações e versão de migration íntegros.

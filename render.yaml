@@ -12,7 +12,8 @@ services:
     # Migrations run on every deploy before the app starts (idempotent).
     startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     healthCheckPath: /health
-    autoDeploy: true
+    # Deploy only after the GitHub CI checks (.github/workflows/ci.yml) pass.
+    autoDeployTrigger: checksPass
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9

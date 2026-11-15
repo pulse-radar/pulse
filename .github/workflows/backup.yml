@@ -1,0 +1,83 @@
+name: Database backup
+
+# Daily logical backup of the PULSE schema (Supabase) to a private Cloudflare R2
+# bucket, keeping the last 30 days. Restore steps: docs/DEPLOYMENT.md → "Backups".
+on:
+  schedule:
+    - cron: "0 6 * * *" # 06:00 UTC = 03:00 America/Sao_Paulo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      # R2 compatibility with recent AWS CLI defaults.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      RETENTION_DAYS: "30"
+    steps:
+      - name: Check configuration
+        run: |
+          missing=""
+          for v in SUPABASE_DB_URL R2_ACCOUNT_ID R2_BACKUP_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (see docs/DEPLOYMENT.md → Backups)"
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Dump and verify
+        env:
+          PGSSLMODE: require
+        run: |
+          FILE="pulse-$(date -u +%Y%m%d-%H%M).dump"
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
+            --schema=public --format=custom --no-owner --no-privileges --file "$FILE"
+          # A backup that cannot be read is not a backup.
+          /usr/lib/postgresql/17/bin/pg_restore --list "$FILE" > toc.txt
+          grep -q "TABLE DATA public users" toc.txt
+          grep -q "TABLE DATA public alembic_version" toc.txt
+          echo "Tables in dump: $(grep -c 'TABLE DATA public' toc.txt) | size: $(du -h "$FILE" | cut -f1)"
+          echo "FILE=$FILE" >> "$GITHUB_ENV"
+
+      - name: Upload to R2
+        run: |
+          EP="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          aws s3 cp "$FILE" "s3://${R2_BACKUP_BUCKET}/db/${FILE}" --endpoint-url "$EP" --only-show-errors
+          aws s3 ls "s3://${R2_BACKUP_BUCKET}/db/${FILE}" --endpoint-url "$EP"
+
+      - name: Prune backups older than the retention window
+        run: |
+          EP="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          CUTOFF="$(date -u -d "${RETENTION_DAYS} days ago" +%Y%m%d)"
+          aws s3 ls "s3://${R2_BACKUP_BUCKET}/db/" --endpoint-url "$EP" | awk '{print $4}' | while read -r key; do
+            day="$(printf '%s' "$key" | sed -nE 's/^pulse-([0-9]{8})-[0-9]{4}\.dump$/\1/p')"
+            if [ -n "$day" ] && [ "$day" -lt "$CUTOFF" ]; then
+              echo "Removing $key"
+              aws s3 rm "s3://${R2_BACKUP_BUCKET}/db/${key}" --endpoint-url "$EP" --only-show-errors
+            fi
+          done
