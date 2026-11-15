@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.organization import Membership, Organization
+from app.models.user import User
 from app.repositories.base import BaseRepository
 
 
@@ -42,4 +43,17 @@ class MembershipRepository(BaseRepository[Membership]):
             .limit(1)
         )
         return result.scalar_one_or_none()
+
+    async def list_organization_members(self, organization_id: UUID) -> list[tuple[User, Membership]]:
+        result = await self.session.execute(
+            select(User, Membership)
+            .join(Membership, Membership.user_id == User.id)
+            .where(
+                Membership.organization_id == organization_id,
+                Membership.is_active.is_(True),
+                User.is_active.is_(True),
+            )
+            .order_by(User.full_name.asc())
+        )
+        return list(result.all())
 

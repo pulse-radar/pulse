@@ -15,6 +15,9 @@ class Organization(UUIDMixin, TimestampMixin, Base):
     slug: Mapped[str] = mapped_column(String(120), unique=True, nullable=False, index=True)
     is_personal: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    default_timezone: Mapped[str] = mapped_column(
+        String(64), default="America/Sao_Paulo", nullable=False
+    )
 
     memberships: Mapped[list["Membership"]] = relationship(
         back_populates="organization",

@@ -45,6 +45,41 @@ class RedisManager:
             self._client = None
             return False
 
+    async def revoke_token(self, jti: str, ttl_seconds: int) -> None:
+        if ttl_seconds <= 0:
+            return
+        client = self.get_client()
+        if client is None:
+            return
+        try:
+            await client.set(f"revoked_jwt:{jti}", "1", ex=ttl_seconds)
+        except (RedisError, OSError, RuntimeError) as exc:
+            logger.warning("Redis revoke_token failed: %s", exc)
+
+    async def is_token_revoked(self, jti: str) -> bool:
+        client = self.get_client()
+        if client is None:
+            return False
+        try:
+            return bool(await client.exists(f"revoked_jwt:{jti}"))
+        except (RedisError, OSError, RuntimeError) as exc:
+            logger.warning("Redis is_token_revoked failed: %s", exc)
+            return False
+
+    async def incr_window(self, key: str, ttl_seconds: int) -> int | None:
+        """Fixed-window counter for rate limiting. Returns None (fail-open) if Redis is down."""
+        client = self.get_client()
+        if client is None:
+            return None
+        try:
+            count = await client.incr(key)
+            if count == 1:
+                await client.expire(key, ttl_seconds)
+            return int(count)
+        except (RedisError, OSError, RuntimeError) as exc:
+            logger.warning("Redis incr_window failed: %s", exc)
+            return None
+
     async def close(self) -> None:
         if self._client is not None:
             await self._client.aclose()

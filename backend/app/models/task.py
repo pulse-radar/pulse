@@ -18,6 +18,12 @@ class Task(UUIDMixin, TenantMixin, TimestampMixin, Base):
         nullable=True,
         index=True,
     )
+    team_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("teams.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
@@ -32,11 +38,19 @@ class Task(UUIDMixin, TenantMixin, TimestampMixin, Base):
         nullable=False,
         index=True,
     )
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    start_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        index=True,
+    )
     due_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         index=True,
     )
+    due_has_time: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True),
@@ -78,6 +92,12 @@ class TaskChecklist(UUIDMixin, TenantMixin, TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     is_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    assignee_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class TaskDependency(UUIDMixin, TenantMixin, TimestampMixin, Base):
@@ -145,4 +165,25 @@ class TaskLabel(UUIDMixin, TenantMixin, TimestampMixin, Base):
 
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     color: Mapped[str] = mapped_column(String(24), default="#6366F1", nullable=False)
+    description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
+class TaskLabelAssignment(UUIDMixin, TenantMixin, TimestampMixin, Base):
+    __tablename__ = "task_label_assignments"
+    __table_args__ = (
+        UniqueConstraint("task_id", "label_id", name="uq_task_label_assignment"),
+    )
+
+    task_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("tasks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    label_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("task_labels.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
 

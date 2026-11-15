@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 from argon2 import PasswordHasher
@@ -47,6 +47,7 @@ def create_access_token(
         "org_id": str(organization_id),
         "role": role,
         "type": "access",
+        "jti": str(uuid4()),
         "iat": now,
         "exp": expire,
     }
@@ -70,6 +71,7 @@ def create_refresh_token(
         "sub": str(subject),
         "org_id": str(organization_id),
         "type": "refresh",
+        "jti": str(uuid4()),
         "iat": now,
         "exp": expire,
     }

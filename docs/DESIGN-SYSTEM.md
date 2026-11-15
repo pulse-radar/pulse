@@ -39,3 +39,8 @@ O Design System do PULSE é centralizado em `frontend/src/styles/tokens.css` e `
 - `1440px` (Wide)
 - `1920px` (Ultrawide)
 
+## Fase 04 — Calendário e Central de Notificações
+
+- **Calendário (`/calendar`):** alternância entre `Mês`, `Semana`, `Dia` e `Agenda`, com destaque de tarefas atrasadas em aberto e painel de resumo operacional.
+- **Sino de Notificações (`NotificationBell`):** popover no cabeçalho do `AppShell` com contador de não lidas e acesso direto à Central (`/notifications`) e Preferências (`/notifications/preferences`).
+

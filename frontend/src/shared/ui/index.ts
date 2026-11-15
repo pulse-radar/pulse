@@ -5,4 +5,5 @@ export * from "./EmptyState";
 export * from "./Input";
 export * from "./Skeleton";
 export * from "./ThemeToggle";
+export * from "./Toast";
 

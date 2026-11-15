@@ -44,3 +44,23 @@ class ProjectMember(UUIDMixin, TenantMixin, TimestampMixin, Base):
     )
     role: Mapped[str] = mapped_column(String(32), default="MEMBER", nullable=False)
 
+
+class ProjectTeam(UUIDMixin, TenantMixin, TimestampMixin, Base):
+    __tablename__ = "project_teams"
+    __table_args__ = (
+        UniqueConstraint("project_id", "team_id", name="uq_project_team_pair"),
+    )
+
+    project_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    team_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("teams.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+

@@ -8,7 +8,8 @@ O **PULSE** é uma plataforma inteligente de gestão de tarefas, prazos, projeto
 
 - **Backend:** Python 3.11+, FastAPI, SQLAlchemy 2 Async, asyncpg, Alembic, Pydantic v2, PostgreSQL 16, Redis 7, PyJWT, Argon2, Pytest.
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS v4, React Router, TanStack Query, Motion, Lucide, React Hook Form, Zod.
-- **Infraestrutura:** Docker Compose (PostgreSQL + Redis + Backend), frontend rodando localmente em desenvolvimento.
+- **Infraestrutura:** Docker Compose (PostgreSQL + Redis + Backend + workers de lembretes e de importação), frontend rodando localmente em desenvolvimento.
+- **Importação (Fase 05):** openpyxl + defusedxml (XLSX), pypdf (PDF), interpretação local determinística e adaptador opcional de IA (Anthropic) desabilitado por padrão.
 
 ## Início Rápido
 
@@ -36,17 +37,38 @@ npm run dev
 
 O frontend estará disponível em `http://localhost:5173`.
 
-### 4. Rodar testes do backend
+### 4. Rodar testes
 
 ```bash
 cd backend
 .\.venv\Scripts\python.exe -m pytest
+
+cd ../frontend
+npm test          # Vitest + Testing Library
+npm run typecheck
 ```
+
+## Importação inteligente de tarefas
+
+Em **Importar tarefas** (menu lateral, botão *Importar* em Tarefas ou atalho no modal *Nova tarefa*) é possível transformar XLSX, CSV, PDF com texto ou texto colado em tarefas. O PULSE analisa em segundo plano (`import-worker`), mostra uma prévia editável com a origem de cada valor e **só cria tarefas após a confirmação**. Detalhes em [Motor de Importação](docs/AI-IMPORT-ENGINE.md).
 
 ## Documentação
 
 - [Arquitetura](docs/ARCHITECTURE.md)
+- [Autenticação e Segurança](docs/AUTHENTICATION.md)
+- [Auditoria Fase 02](docs/PHASE-02-AUDIT.md)
+- [Auditoria Fase 03](docs/PHASE-03-AUDIT.md)
+- [Auditoria Fase 04](docs/PHASE-04-AUDIT.md)
+- [Auditoria Fase 05](docs/PHASE-05-AUDIT.md)
+- [Motor de Importação e IA](docs/AI-IMPORT-ENGINE.md)
+- [Formatos de Importação](docs/IMPORT-FORMATS.md)
+- [Segurança da Importação](docs/IMPORT-SECURITY.md)
+- [Retenção da Importação](docs/IMPORT-RETENTION.md)
+- [QA Visual Fase 05](docs/PHASE-05-VISUAL-QA.md)
 - [Banco de Dados](docs/DATABASE.md)
+- [Motor de Prazos](docs/DEADLINE-ENGINE.md)
+- [Motor de Notificações](docs/NOTIFICATION-ENGINE.md)
+- [Arquitetura WhatsApp](docs/WHATSAPP-ARCHITECTURE.md)
 - [Design System](docs/DESIGN-SYSTEM.md)
 - [Guia de Desenvolvimento](docs/DEVELOPMENT.md)
 - [Roadmap](docs/ROADMAP.md)

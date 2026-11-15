@@ -37,8 +37,9 @@ PULSE/
 │   │   ├── schemas/      # Schemas Pydantic v2
 │   │   ├── repositories/ # Acesso a dados com isolamento por tenant
 │   │   ├── services/     # Casos de uso da aplicação
-│   │   ├── workers/      # Base de workers assíncronos idempotentes
-│   │   └── integrations/ # WhatsApp (Evolution), AI, Storage (S3/R2)
+│   │   ├── providers/    # Abstrações de entrega (InApp, WhatsApp stub, Email stub)
+│   │   ├── workers/      # Workers assíncronos: lembretes e importação (PostgreSQL SKIP LOCKED)
+│   │   └── integrations/ # Integrações externas (Evolution API, AIProvider/Anthropic, StorageProvider local privado)
 │   ├── alembic/          # Migrações de banco de dados
 │   └── tests/            # Suíte Pytest
 └── frontend/
@@ -49,3 +50,25 @@ PULSE/
         └── pages/        # Páginas da aplicação
 ```
 
+
+## Importação Inteligente (Fase 05)
+
+```
+API /api/v1/imports  ──(valida + armazena)──▶ StorageProvider (privado)
+        │                                        │
+        ▼                                        ▼
+   import_jobs ◀──── import-worker (claim SKIP LOCKED) ── Extractors (XLSX/CSV/PDF/Texto)
+        │                         ├── Interpretação: HeuristicTextInterpreter | LLMTextInterpreter(AIProvider)
+        │                         ├── EvidenceGuard (não invenção) + parser de datas (domain/import_dates.py)
+        │                         └── Resolver (membros/projetos/etiquetas da organização, duplicidades)
+        ▼
+   import_items (prévia editável) ──confirmação idempotente──▶ TaskService.create_task
+                                                              ├── ReminderSchedulerService (lembretes)
+                                                              ├── NotificationService (atribuição)
+                                                              └── ActivityLog (auditoria)
+```
+
+- Nenhuma extração ou chamada de IA ocorre dentro da requisição HTTP; a API apenas valida, armazena e consulta o estado.
+- A confirmação é a única etapa que cria tarefas: cada item em um *savepoint* próprio (falha parcial reportada item a item), dependências em segunda passagem.
+- Conversão de datas da prévia para o instante persistido: `TaskDeadlineService.to_storage_utc` (motor de prazos único).
+- Escritas da importação fazem `commit` antes da resposta, pois o cliente consulta o estado logo em seguida (o `get_db_session` só confirma no teardown, depois do envio da resposta).

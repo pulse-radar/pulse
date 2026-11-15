@@ -1,8 +1,18 @@
-from fastapi import APIRouter, Depends, status
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Body, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import AuthContext, get_current_auth
+from app.api.deps import (
+    ACCESS_COOKIE_NAME,
+    REFRESH_COOKIE_NAME,
+    AuthContext,
+    get_current_auth,
+)
+from app.core.config import get_settings
 from app.core.database import get_db_session
+from app.core.exceptions import UnauthorizedError
+from app.core.redis import redis_manager
 from app.schemas.auth import (
     LoginRequest,
     OrganizationSummary,
@@ -16,28 +26,107 @@ from app.services.auth import AuthService
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _set_auth_cookies(
+    response: Response,
+    tokens: TokenResponse,
+    remember_me: bool = True,
+) -> None:
+    settings = get_settings()
+    response.set_cookie(
+        key=ACCESS_COOKIE_NAME,
+        value=tokens.access_token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        max_age=settings.access_token_expire_minutes * 60,
+        path="/",
+    )
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=tokens.refresh_token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        max_age=(settings.refresh_token_expire_days * 86400) if remember_me else None,
+        path="/api/v1/auth",
+    )
+
+
+def _clear_auth_cookies(response: Response) -> None:
+    response.delete_cookie(key=ACCESS_COOKIE_NAME, path="/")
+    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/v1/auth")
+
+
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     payload: RegisterRequest,
+    response: Response,
     session: AsyncSession = Depends(get_db_session),
 ) -> TokenResponse:
-    return await AuthService(session).register(payload)
+    tokens = await AuthService(session).register(payload)
+    _set_auth_cookies(response, tokens, remember_me=True)
+    return tokens
 
 
 @router.post("/login", response_model=TokenResponse)
 async def login(
     payload: LoginRequest,
+    response: Response,
     session: AsyncSession = Depends(get_db_session),
 ) -> TokenResponse:
-    return await AuthService(session).login(payload)
+    tokens = await AuthService(session).login(payload)
+    _set_auth_cookies(response, tokens, remember_me=payload.remember_me)
+    return tokens
 
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh_tokens(
-    payload: RefreshRequest,
+    request: Request,
+    response: Response,
+    payload: RefreshRequest | None = Body(default=None),
     session: AsyncSession = Depends(get_db_session),
 ) -> TokenResponse:
-    return await AuthService(session).refresh(payload.refresh_token)
+    token_value = (
+        payload.refresh_token
+        if payload is not None and payload.refresh_token
+        else request.cookies.get(REFRESH_COOKIE_NAME)
+    )
+    if not token_value:
+        raise UnauthorizedError(
+            code="MISSING_REFRESH_TOKEN",
+            message="Refresh token not provided.",
+        )
+    tokens = await AuthService(session).refresh(token_value)
+    _set_auth_cookies(response, tokens, remember_me=True)
+    return tokens
+
+
+@router.post("/logout", status_code=status.HTTP_200_OK)
+async def logout(
+    request: Request,
+    response: Response,
+) -> dict[str, str]:
+    raw_access = request.cookies.get(ACCESS_COOKIE_NAME)
+    if not raw_access:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            raw_access = auth_header[7:].strip()
+
+    if raw_access:
+        try:
+            from app.core.security import decode_token
+
+            claims = decode_token(raw_access)
+            jti = claims.get("jti")
+            exp = claims.get("exp")
+            if isinstance(jti, str) and isinstance(exp, (int, float)):
+                ttl = int(exp - datetime.now(UTC).timestamp())
+                await redis_manager.revoke_token(jti, ttl)
+        except Exception:
+            pass
+
+    _clear_auth_cookies(response)
+    return {"status": "logged_out"}
 
 
 @router.get("/me")
@@ -52,4 +141,3 @@ async def get_me(auth: AuthContext = Depends(get_current_auth)) -> dict:
             role=auth.role,
         ),
     }
-

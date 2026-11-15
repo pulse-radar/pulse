@@ -39,11 +39,23 @@ npm install
 npm run dev
 ```
 
-### 4. Verificação de Build e Tipagem (Frontend)
+### 4. Verificação de Build, Tipagem e Testes (Frontend)
 
 ```bash
 cd frontend
-npm run typecheck
+npm run typecheck   # tsc -p tsconfig.app.json (o tsconfig raiz não inclui arquivos)
+npm test            # Vitest + Testing Library (jsdom)
 npm run build
 ```
+
+### 5. Workers
+
+```bash
+python -m app.workers.reminder_worker   # lembretes
+python -m app.workers.import_worker     # importação (necessário para processar uploads/textos)
+```
+
+No Docker Compose ambos sobem automaticamente (`worker` e `import-worker`). O `import-worker` compartilha com o `backend` o volume privado `pulse_import_storage`.
+
+> No Windows, o pacote `tzdata` é obrigatório (já em `requirements.txt`) para que `zoneinfo` encontre os fusos IANA.
 

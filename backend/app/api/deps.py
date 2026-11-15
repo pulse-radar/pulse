@@ -2,18 +2,22 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import jwt
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
 from app.core.exceptions import ForbiddenError, UnauthorizedError
+from app.core.redis import redis_manager
 from app.core.security import decode_token
 from app.domain.enums import MembershipRole
 from app.models.organization import Organization
 from app.models.user import User
 from app.repositories.organization import MembershipRepository, OrganizationRepository
 from app.repositories.user import UserRepository
+
+ACCESS_COOKIE_NAME = "pulse_access_token"
+REFRESH_COOKIE_NAME = "pulse_refresh_token"
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -25,22 +29,35 @@ class AuthContext:
     user: User
     organization: Organization
     role: str
+    token_jti: str | None = None
+    token_exp: int | None = None
 
 
 async def get_current_auth(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: AsyncSession = Depends(get_db_session),
 ) -> AuthContext:
-    if credentials is None or not credentials.credentials:
+    raw_token: str | None = None
+    if credentials is not None and credentials.credentials:
+        raw_token = credentials.credentials
+    else:
+        raw_token = request.cookies.get(ACCESS_COOKIE_NAME)
+
+    if not raw_token:
         raise UnauthorizedError()
 
     try:
-        claims = decode_token(credentials.credentials)
+        claims = decode_token(raw_token)
     except jwt.PyJWTError as exc:
         raise UnauthorizedError(code="INVALID_TOKEN", message="Invalid or expired token.") from exc
 
     if claims.get("type") != "access":
         raise UnauthorizedError(code="INVALID_TOKEN_TYPE", message="Invalid token type.")
+
+    jti = claims.get("jti")
+    if isinstance(jti, str) and await redis_manager.is_token_revoked(jti):
+        raise UnauthorizedError(code="TOKEN_REVOKED", message="Session has been terminated.")
 
     try:
         user_id = UUID(claims["sub"])
@@ -63,7 +80,14 @@ async def get_current_auth(
     if org is None or not org.is_active:
         raise ForbiddenError(code="ORGANIZATION_INACTIVE", message="Organization is inactive.")
 
-    return AuthContext(user=user, organization=org, role=membership.role)
+    exp = claims.get("exp")
+    return AuthContext(
+        user=user,
+        organization=org,
+        role=membership.role,
+        token_jti=jti if isinstance(jti, str) else None,
+        token_exp=int(exp) if isinstance(exp, (int, float)) else None,
+    )
 
 
 def require_roles(*allowed_roles: MembershipRole):
@@ -79,4 +103,3 @@ def require_roles(*allowed_roles: MembershipRole):
         return auth
 
     return _guard
-

@@ -1,7 +1,26 @@
 from fastapi import APIRouter
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.calendar import router as calendar_router
+from app.api.v1.dashboard import router as dashboard_router
+from app.api.v1.imports import router as imports_router
+from app.api.v1.invitations import router as invitations_router
+from app.api.v1.labels import router as labels_router
+from app.api.v1.notifications import router as notifications_router
+from app.api.v1.organizations import router as organizations_router
+from app.api.v1.projects import router as projects_router
+from app.api.v1.tasks import router as tasks_router
+from app.api.v1.teams import router as teams_router
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(auth_router)
-
+api_v1_router.include_router(organizations_router)
+api_v1_router.include_router(projects_router)
+api_v1_router.include_router(tasks_router)
+api_v1_router.include_router(dashboard_router)
+api_v1_router.include_router(labels_router)
+api_v1_router.include_router(teams_router)
+api_v1_router.include_router(invitations_router)
+api_v1_router.include_router(notifications_router)
+api_v1_router.include_router(calendar_router)
+api_v1_router.include_router(imports_router)

@@ -58,6 +58,7 @@ services:
     volumes:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
+      - pulse_import_storage:/app/var/storage
     command: >
       sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     healthcheck:
@@ -67,7 +68,58 @@ services:
       retries: 5
       start_period: 15s
 
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pulse-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-PULSE}
+      APP_ENV: ${APP_ENV:-development}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-local-env-use-at-least-32-chars}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-pulse}:${POSTGRES_PASSWORD:-pulse_dev_password}@postgres:5432/${POSTGRES_DB:-pulse_db}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./backend/app:/app/app
+    command: python -m app.workers.reminder_worker
+
+  import-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pulse-import-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-PULSE}
+      APP_ENV: ${APP_ENV:-development}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-local-env-use-at-least-32-chars}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-pulse}:${POSTGRES_PASSWORD:-pulse_dev_password}@postgres:5432/${POSTGRES_DB:-pulse_db}
+      REDIS_URL: redis://redis:6379/0
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+      IMPORT_AI_EXTERNAL_ENABLED: ${IMPORT_AI_EXTERNAL_ENABLED:-false}
+    volumes:
+      - ./backend/app:/app/app
+      # Same private volume as the API: the worker reads originals the API stored.
+      - pulse_import_storage:/app/var/storage
+    command: python -m app.workers.import_worker
+
 volumes:
   pulse_pgdata:
   pulse_redisdata:
+  pulse_import_storage:
 

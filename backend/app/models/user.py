@@ -14,6 +14,9 @@ class User(UUIDMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    timezone: Mapped[str] = mapped_column(
+        String(64), default="America/Sao_Paulo", nullable=False
+    )
 
     memberships: Mapped[list["Membership"]] = relationship(  # noqa: F821
         back_populates="user",
