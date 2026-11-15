@@ -132,10 +132,11 @@ async def run_once() -> dict[str, int]:
     """Acquire optional Redis lock and process one batch."""
     lock_acquired = True
     try:
-        client = await redis_manager.get_client()
-        lock_acquired = bool(
-            await client.set("pulse:worker:reminders:lock", "1", ex=25, nx=True)
-        )
+        client = redis_manager.get_client()  # synchronous accessor; None when Redis is disabled
+        if client is not None:
+            lock_acquired = bool(
+                await client.set("pulse:worker:reminders:lock", "1", ex=25, nx=True)
+            )
     except Exception:
         # Redis unavailable: Postgres FOR UPDATE SKIP LOCKED still guarantees safety.
         lock_acquired = True

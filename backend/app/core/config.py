@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -36,8 +36,13 @@ class Settings(BaseSettings):
     db_echo: bool = False
     db_pool_size: int = 10
     db_max_overflow: int = 20
+    # Managed Postgres (e.g. Supabase) requires TLS.
+    db_ssl: bool = False
+    # Set to 0 behind a transaction-mode pooler (PgBouncer/Supavisor :6543), which
+    # cannot keep asyncpg prepared statements. Leave unset for direct/session mode.
+    db_statement_cache_size: int | None = None
 
-    # Redis
+    # Redis (optional). Empty disables it; the API keeps working (fail-open).
     redis_url: str = "redis://localhost:6379/0"
 
     # CORS
@@ -53,9 +58,20 @@ class Settings(BaseSettings):
     ai_api_key: str = ""
     ai_model: str = "claude-opus-5-5"
 
-    storage_provider: Literal["local"] = "local"
+    storage_provider: Literal["local", "r2"] = "local"
     # Private directory for uploaded originals. Never served by any HTTP route.
     storage_local_root: str = "var/storage"
+    # Cloudflare R2 (S3-compatible) — private bucket, no public access.
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
+
+    # Background processing triggers (free-tier hosting without separate workers):
+    # - inline: after an import write, process pending jobs AFTER the response is sent;
+    # - cron: an external scheduler calls POST /internal/tick with this secret.
+    import_inline_processing: bool = False
+    cron_secret: str = ""
 
     # --- Smart Import (Phase 05) ---
     # External AI only receives document content when ALL are true:
@@ -86,6 +102,40 @@ class Settings(BaseSettings):
     import_history_retention_days: int = Field(default=90, ge=1)
 
     import_worker_poll_seconds: int = Field(default=3, ge=1)
+
+    @field_validator("database_url")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        """Accept provider URLs (postgres://, postgresql://) and force the asyncpg driver."""
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                value = "postgresql+asyncpg://" + value[len(prefix):]
+                break
+        # asyncpg does not understand libpq's sslmode query parameter; TLS is set via DB_SSL.
+        if "?" in value:
+            base, _, query = value.partition("?")
+            params = [p for p in query.split("&") if p and not p.lower().startswith("sslmode=")]
+            value = base + ("?" + "&".join(params) if params else "")
+        return value
+
+    @model_validator(mode="after")
+    def _production_guards(self) -> "Settings":
+        if self.app_env == "production":
+            if self.secret_key.startswith("dev-only") or self.secret_key.startswith("change-me"):
+                raise ValueError("SECRET_KEY must be set to a strong random value in production.")
+            if self.storage_provider == "r2" and not all(
+                (self.r2_account_id, self.r2_access_key_id, self.r2_secret_access_key, self.r2_bucket)
+            ):
+                raise ValueError("R2 storage requires R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET.")
+        return self
+
+    def asyncpg_connect_args(self) -> dict:
+        args: dict = {}
+        if self.database_url.startswith("postgresql+asyncpg") and self.db_ssl:
+            args["ssl"] = "require"
+        if self.db_statement_cache_size is not None:
+            args["statement_cache_size"] = self.db_statement_cache_size
+        return args
 
     @property
     def import_external_ai_active(self) -> bool:

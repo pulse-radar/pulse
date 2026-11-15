@@ -21,6 +21,8 @@ class RedisManager:
     def get_client(self) -> Redis | None:
         if self._client is None:
             settings = get_settings()
+            if not settings.redis_url:
+                return None  # Redis disabled by configuration
             try:
                 self._client = Redis.from_url(
                     settings.redis_url,

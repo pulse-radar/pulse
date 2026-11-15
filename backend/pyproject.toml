@@ -26,6 +26,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "pypdf>=5.1.0",
     "anthropic>=2.8.0",
+    "boto3>=1.35.0",
 ]
 
 [project.optional-dependencies]

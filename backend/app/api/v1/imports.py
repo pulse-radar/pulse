@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthContext, get_current_auth, require_roles
@@ -29,10 +29,15 @@ router = APIRouter(prefix="/imports", tags=["imports"])
 WRITE_ROLES = (MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.MEMBER)
 
 
-async def _committed(session: AsyncSession, result):
+async def _committed(session: AsyncSession, result, background: BackgroundTasks | None = None):
     """Commit BEFORE responding: the client polls/refetches immediately after a write,
     and the session dependency only commits during teardown (after the response)."""
     await session.commit()
+    if background is not None and get_settings().import_inline_processing:
+        from app.workers.tick import kick_imports
+
+        # Runs after the response is sent; never inside the request/response cycle.
+        background.add_task(kick_imports)
     return result
 
 
@@ -74,6 +79,7 @@ async def list_imports(
 @router.post("", response_model=ImportJobResponse, status_code=status.HTTP_202_ACCEPTED)
 async def upload_import(
     request: Request,
+    background: BackgroundTasks,
     file: UploadFile = File(...),
     default_project_id: UUID | None = Form(default=None),
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
@@ -92,18 +98,19 @@ async def upload_import(
     result = await _service(auth, session, storage).create_from_upload(
         file.filename, content, default_project_id
     )
-    return await _committed(session, result)
+    return await _committed(session, result, background)
 
 
 @router.post("/text", response_model=ImportJobResponse, status_code=status.HTTP_202_ACCEPTED)
 async def import_text(
     payload: ImportTextRequest,
+    background: BackgroundTasks,
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
     storage: StorageProvider = Depends(get_import_storage),
 ) -> ImportJobResponse:
     result = await _service(auth, session, storage).create_from_text(payload)
-    return await _committed(session, result)
+    return await _committed(session, result, background)
 
 
 @router.get("/{job_id}", response_model=ImportJobResponse)
@@ -122,12 +129,13 @@ async def get_import(
 async def analyze_import(
     job_id: UUID,
     payload: ImportAnalyzeRequest,
+    background: BackgroundTasks,
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
     storage: StorageProvider = Depends(get_import_storage),
 ) -> ImportJobResponse:
     result = await _service(auth, session, storage).analyze(job_id, payload)
-    return await _committed(session, result)
+    return await _committed(session, result, background)
 
 
 @router.get("/{job_id}/items", response_model=ImportItemsResponse)

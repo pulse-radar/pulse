@@ -1,0 +1,16 @@
+name = "pulse-cron"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[triggers]
+# Every minute: reminders on time, imports processed, and the free Render instance kept awake.
+crons = ["* * * * *"]
+
+[vars]
+# Replace with your Render service URL if the name differs.
+PULSE_TICK_URL = "https://pulse-api.onrender.com/internal/tick"
+
+# The shared secret is NOT stored here. Set it with:
+#   npx wrangler secret put CRON_SECRET
+# using the same value as CRON_SECRET in the Render service.

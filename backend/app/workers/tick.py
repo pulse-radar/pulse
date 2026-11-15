@@ -1,0 +1,76 @@
+"""Single-process background processing for free-tier hosting.
+
+When the platform offers no always-on background workers, the API process runs the
+same idempotent batches the dedicated workers would run:
+
+- `POST /internal/tick` (called every minute by a Cloudflare Workers Cron Trigger)
+  processes due reminders, pending imports and the retention policy;
+- after import writes, `kick_imports()` processes pending imports AFTER the HTTP
+  response has been sent (FastAPI BackgroundTasks), so the user sees progress fast.
+
+Safety does not depend on this module: jobs/reminders are claimed in PostgreSQL with
+FOR UPDATE SKIP LOCKED, so ticks, kicks and dedicated workers can overlap safely.
+"""
+
+import asyncio
+import logging
+import time
+from datetime import UTC, datetime
+
+from app.workers import import_worker, reminder_worker
+
+logger = logging.getLogger("pulse.worker.tick")
+
+_imports_lock = asyncio.Lock()
+_tick_lock = asyncio.Lock()
+_last_purge: float = 0.0
+PURGE_INTERVAL_SECONDS = 600
+
+
+async def _drain_imports(deadline: float) -> dict[str, int]:
+    totals = {"claimed": 0, "processed": 0, "failed": 0, "retry": 0}
+    async with _imports_lock:
+        while time.monotonic() < deadline:
+            stats = await import_worker.run_once()
+            for k in totals:
+                totals[k] += stats.get(k, 0)
+            if not stats.get("claimed"):
+                break
+    return totals
+
+
+async def kick_imports(budget_seconds: float = 60.0) -> None:
+    """Background task: process pending import jobs right after an import write."""
+    if _imports_lock.locked():
+        return  # a drain loop is already running in this process
+    try:
+        await _drain_imports(time.monotonic() + budget_seconds)
+    except Exception:  # noqa: BLE001 — never crash the app from a background task
+        logger.exception("Inline import processing failed")
+
+
+async def run_tick(budget_seconds: float = 25.0) -> dict:
+    global _last_purge
+    if _tick_lock.locked():
+        return {"skipped": True}
+    async with _tick_lock:
+        deadline = time.monotonic() + budget_seconds
+        result: dict = {"at": datetime.now(UTC).isoformat()}
+        try:
+            result["reminders"] = await reminder_worker.run_once()
+        except Exception:  # noqa: BLE001
+            logger.exception("Tick: reminder batch failed")
+            result["reminders"] = "error"
+        try:
+            result["imports"] = await _drain_imports(deadline)
+        except Exception:  # noqa: BLE001
+            logger.exception("Tick: import batch failed")
+            result["imports"] = "error"
+        if time.monotonic() - _last_purge > PURGE_INTERVAL_SECONDS:
+            try:
+                result["retention"] = await import_worker.run_retention_once()
+                _last_purge = time.monotonic()
+            except Exception:  # noqa: BLE001
+                logger.exception("Tick: retention failed")
+                result["retention"] = "error"
+        return result

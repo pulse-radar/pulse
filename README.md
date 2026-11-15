@@ -71,5 +71,6 @@ Em **Importar tarefas** (menu lateral, botão *Importar* em Tarefas ou atalho no
 - [Arquitetura WhatsApp](docs/WHATSAPP-ARCHITECTURE.md)
 - [Design System](docs/DESIGN-SYSTEM.md)
 - [Guia de Desenvolvimento](docs/DEVELOPMENT.md)
+- [Publicação (Supabase, Render, Cloudflare, Vercel)](docs/DEPLOYMENT.md)
 - [Roadmap](docs/ROADMAP.md)
 

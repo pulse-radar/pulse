@@ -29,6 +29,9 @@ def create_engine_and_sessionmaker(
     if not url.startswith("sqlite"):
         engine_kwargs["pool_size"] = settings.db_pool_size
         engine_kwargs["max_overflow"] = settings.db_max_overflow
+        connect_args = settings.asyncpg_connect_args()
+        if connect_args:
+            engine_kwargs["connect_args"] = connect_args
 
     engine = create_async_engine(url, **engine_kwargs)
     session_factory = async_sessionmaker(
