@@ -62,12 +62,25 @@ def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/v1/auth")
 
 
+@router.get("/signup")
+async def signup_status() -> dict:
+    """Whether new workspaces can be created from the login page."""
+    return {"open": get_settings().signup_open()}
+
+
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     payload: RegisterRequest,
     response: Response,
     session: AsyncSession = Depends(get_db_session),
 ) -> TokenResponse:
+    if not get_settings().signup_open():
+        from app.core.exceptions import ForbiddenError
+
+        raise ForbiddenError(
+            code="SIGNUP_CLOSED",
+            message="Cadastros novos estão fechados no momento. Peça um convite ao administrador da sua empresa.",
+        )
     tokens = await AuthService(session).register(payload)
     _set_auth_cookies(response, tokens, remember_me=True)
     return tokens

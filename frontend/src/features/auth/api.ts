@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+
 import { apiRequest } from "@/shared/lib/api-client";
 
 import type { AuthMeResponse, AuthTokenResponse } from "./types";
@@ -79,4 +81,15 @@ export function resetPassword(token: string, newPassword: string): Promise<{ sta
     method: "POST",
     body: JSON.stringify({ token, new_password: newPassword }),
   });
+}
+
+/** Public sign-up open? (false while loading or on error: the link only shows when it is really open). */
+export function useSignupOpen(): boolean {
+  const q = useQuery({
+    queryKey: ["signup-open"],
+    queryFn: () => apiRequest<{ open: boolean }>("/api/v1/auth/signup"),
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  });
+  return q.data?.open === true;
 }

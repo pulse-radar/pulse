@@ -6,12 +6,13 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { AuthError, AuthField, AuthItem, AuthShell, AuthSubmit } from "@/features/auth/AuthShell";
 import { useAuth } from "@/features/auth/AuthProvider";
-import { resendLoginCode, type MfaChallenge } from "@/features/auth/api";
+import { resendLoginCode, useSignupOpen, type MfaChallenge } from "@/features/auth/api";
 import { loginSchema, type LoginFormValues } from "@/features/auth/schemas";
 import { ApiClientError } from "@/shared/lib/api-client";
 
 export function LoginPage() {
   const { login, verifyMfa } = useAuth();
+  const signupOpen = useSignupOpen();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = (location.state as { from?: string } | null)?.from ?? "/dashboard";
@@ -198,12 +199,14 @@ export function LoginPage() {
         </AuthItem>
       </form>
 
-      <AuthItem className="mt-8 border-t border-white/10 pt-6 text-center text-sm text-slate-400">
-        Ainda não tem conta?{" "}
-        <Link to="/register" className="font-semibold text-cyan-300 transition-colors hover:text-cyan-200">
-          Criar espaço de trabalho
-        </Link>
-      </AuthItem>
+      {signupOpen && (
+        <AuthItem className="mt-8 border-t border-white/10 pt-6 text-center text-sm text-slate-400">
+          Ainda não tem conta?{" "}
+          <Link to="/register" className="font-semibold text-cyan-300 transition-colors hover:text-cyan-200">
+            Criar espaço de trabalho
+          </Link>
+        </AuthItem>
+      )}
     </AuthShell>
   );
 }

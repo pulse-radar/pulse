@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     whatsapp_verification_max_per_hour: int = Field(default=3, ge=1, le=20)
     # Comma-separated e-mails allowed to pair/unpair the platform WhatsApp number.
     platform_admin_emails: str = ""
+    # Public sign-up ("Criar espaço de trabalho"). Unset = closed in production, open elsewhere.
+    # Invitations always work. Set PUBLIC_SIGNUP=true on Render to reopen it.
+    public_signup: bool | None = None
     evolution_api_url: str = ""
     evolution_api_key: str = ""
     evolution_instance_name: str = ""
@@ -166,6 +169,9 @@ class Settings(BaseSettings):
         if self.db_statement_cache_size is not None:
             args["statement_cache_size"] = self.db_statement_cache_size
         return args
+
+    def signup_open(self) -> bool:
+        return self.public_signup if self.public_signup is not None else self.app_env != "production"
 
     def is_platform_admin(self, email: str) -> bool:
         allowed = {e.strip().lower() for e in self.platform_admin_emails.split(",") if e.strip()}

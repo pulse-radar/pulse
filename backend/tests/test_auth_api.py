@@ -89,3 +89,21 @@ async def test_unauthenticated_and_invalid_tokens_rejected(client: AsyncClient) 
     )
     assert expired_res.status_code == 401
     assert expired_res.json()["code"] == "INVALID_TOKEN"
+
+
+@pytest.mark.asyncio
+async def test_public_signup_can_be_closed(client: AsyncClient, monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    assert (await client.get("/api/v1/auth/signup")).json() == {"open": True}  # dev/test default
+    monkeypatch.setattr(settings, "public_signup", False)
+    assert (await client.get("/api/v1/auth/signup")).json() == {"open": False}
+    r = await client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Intruso", "email": "intruso@pulse.dev", "password": "StrongPassword123!", "organization_name": "Lotar"},
+    )
+    assert r.status_code == 403 and r.json()["code"] == "SIGNUP_CLOSED"
+    monkeypatch.setattr(settings, "public_signup", None)
+    monkeypatch.setattr(settings, "app_env", "production")
+    assert settings.signup_open() is False  # production default: closed
