@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Command,
+  Download,
   FileUp,
   FolderKanban,
   LayoutDashboard,
@@ -26,6 +27,7 @@ import { PulseMark } from "@/features/auth/PulseLogo";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { CreateTaskModal } from "@/features/tasks/CreateTaskModal";
 import { cn } from "@/shared/lib/cn";
+import { useInstallPrompt } from "@/features/pwa/InstallApp";
 import { useOrganizationMembers } from "@/features/tasks/api";
 import { Button, ThemeToggle, UserAvatar } from "@/shared/ui";
 
@@ -177,6 +179,7 @@ function SideLink({ item, collapsed, layoutGroup }: { item: NavItem; collapsed: 
 export function AppShell() {
   const { user, organization, logout } = useAuth();
   const isAdmin = organization?.role === "OWNER" || organization?.role === "ADMIN";
+  const installPrompt = useInstallPrompt();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -481,6 +484,12 @@ export function AppShell() {
               </div>
 
               <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+                {installPrompt.canPrompt && !installPrompt.installed && (
+                  <Button type="button" variant="secondary" className="w-full justify-start" onClick={() => void installPrompt.install()}>
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <span>Instalar o app PULSE</span>
+                  </Button>
+                )}
                 <ThemeToggle />
                 <Button type="button" variant="secondary" className="w-full justify-start text-[var(--state-today-fg)]" onClick={handleLogout}>
                   <LogOut className="h-4 w-4" aria-hidden="true" />

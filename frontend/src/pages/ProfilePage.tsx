@@ -6,6 +6,7 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import { WhatsAppChannel } from "@/features/whatsapp/WhatsAppChannel";
 import { useNotificationPreferences } from "@/features/notifications/api";
 import { useOrganizationMembers } from "@/features/tasks/api";
+import { InstallAppCard } from "@/features/pwa/InstallApp";
 import { MemberEditModal } from "@/features/teams/MemberEditModal";
 import { Button, Card, ThemeToggle, UserAvatar } from "@/shared/ui";
 
@@ -66,6 +67,8 @@ export function ProfilePage() {
           <ThemeToggle />
         </div>
       </Card>
+
+      <InstallAppCard />
 
       <Card>
         <h2 className="text-base font-bold">Meu WhatsApp</h2>
