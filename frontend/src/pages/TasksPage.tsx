@@ -8,7 +8,7 @@ import {
   Search,
   ShieldAlert,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -16,6 +16,7 @@ import {
   useLabels,
   useOrganizationMembers,
   useProjects,
+  useTask,
   useTasks,
 } from "@/features/tasks/api";
 import { KanbanBoard } from "@/features/tasks/KanbanBoard";
@@ -39,6 +40,18 @@ export function TasksPage() {
   const [deadlineFilter, setDeadlineFilter] = useState("");
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
+
+  // Opened from the global search (Ctrl+K): /tasks?task=<id>
+  const linkedTaskId = searchParams.get("task");
+  const linkedTask = useTask(linkedTaskId);
+  useEffect(() => {
+    if (linkedTask.data) {
+      setSelectedTask(linkedTask.data);
+      const next = new URLSearchParams(searchParams);
+      next.delete("task");
+      setSearchParams(next, { replace: true });
+    }
+  }, [linkedTask.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const projectIdFilter = searchParams.get("project_id") ?? "";
   const projects = useProjects();

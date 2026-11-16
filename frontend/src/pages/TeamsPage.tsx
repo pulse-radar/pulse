@@ -12,7 +12,8 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useOrganizationMembers } from "@/features/tasks/api";
@@ -62,6 +63,16 @@ export function TeamsPage() {
   const revokeInvitation = useRevokeInvitation();
 
   const [editing, setEditing] = useState<OrganizationMember | null>(null);
+  const [searchParams] = useSearchParams();
+  const highlightId = searchParams.get("member");
+  const [highlight, setHighlight] = useState<string | null>(null);
+  useEffect(() => {
+    if (!highlightId || !membersQuery.data) return;
+    setHighlight(highlightId);
+    window.setTimeout(() => document.getElementById(`member-${highlightId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+    const id = window.setTimeout(() => setHighlight(null), 3500);
+    return () => window.clearTimeout(id);
+  }, [highlightId, membersQuery.data]);
   const [teamName, setTeamName] = useState("");
   const [teamDesc, setTeamDesc] = useState("");
   const [showTeamForm, setShowTeamForm] = useState(false);
@@ -292,7 +303,11 @@ export function TeamsPage() {
             const isMe = m.user_id === user?.id;
             const canEdit = isAdmin || isMe;
             return (
-              <Card key={m.user_id} className="flex flex-col gap-3 p-4">
+              <Card
+                key={m.user_id}
+                id={`member-${m.user_id}`}
+                className={`flex flex-col gap-3 p-4 transition-shadow duration-500 ${highlight === m.user_id ? "ring-2 ring-[var(--accent-primary)] shadow-[var(--accent-glow)]" : ""}`}
+              >
                 <div className="flex items-start gap-3">
                   <UserAvatar name={m.full_name} url={m.avatar_url} size={48} />
                   <div className="min-w-0 flex-1">

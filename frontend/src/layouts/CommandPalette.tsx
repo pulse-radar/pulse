@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
@@ -19,6 +20,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
+import { apiRequest } from "@/shared/lib/api-client";
 import { cn } from "@/shared/lib/cn";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 
@@ -28,14 +30,32 @@ export interface CommandPaletteProps {
   onOpenCreateTask: () => void;
 }
 
+interface SearchHit {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  status: string | null;
+  color: string | null;
+}
+
+interface SearchResponse {
+  tasks: SearchHit[];
+  projects: SearchHit[];
+  people: SearchHit[];
+}
+
 interface CommandItem {
   id: string;
   label: string;
+  hint?: string | null;
   group: string;
   shortcut?: string;
   icon: typeof LayoutDashboard;
   action: () => void;
 }
+
+/** Lowercase without accents ("Reunião" matches "reuniao"). */
+const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
 export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPaletteProps) {
   const navigate = useNavigate();
@@ -45,6 +65,17 @@ export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPalet
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebounced(query.trim()), 200);
+    return () => window.clearTimeout(id);
+  }, [query]);
+  const search = useQuery({
+    queryKey: ["search", debounced],
+    queryFn: () => apiRequest<SearchResponse>(`/api/v1/search?q=${encodeURIComponent(debounced)}`),
+    enabled: open && debounced.length >= 2,
+    staleTime: 15_000,
+  });
 
   const commands: CommandItem[] = useMemo(
     () => [
@@ -188,12 +219,49 @@ export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPalet
   );
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = fold(query.trim());
     if (!q) return commands;
-    return commands.filter(
-      (c) => c.label.toLowerCase().includes(q) || c.group.toLowerCase().includes(q),
-    );
-  }, [commands, query]);
+    const hits: CommandItem[] = [];
+    const data = debounced.length >= 2 ? search.data : undefined;
+    for (const t of data?.tasks ?? [])
+      hits.push({
+        id: `task-${t.id}`,
+        label: t.title,
+        hint: t.subtitle,
+        group: t.status === "DONE" ? "Tarefa concluída" : "Tarefa",
+        icon: CheckSquare,
+        action: () => {
+          navigate(`/tasks?task=${t.id}`);
+          onClose();
+        },
+      });
+    for (const p of data?.projects ?? [])
+      hits.push({
+        id: `project-${p.id}`,
+        label: p.title,
+        hint: p.subtitle,
+        group: "Projeto",
+        icon: FolderKanban,
+        action: () => {
+          navigate(`/projects/${p.id}`);
+          onClose();
+        },
+      });
+    for (const person of data?.people ?? [])
+      hits.push({
+        id: `person-${person.id}`,
+        label: person.title,
+        hint: person.subtitle,
+        group: "Pessoa",
+        icon: UserRound,
+        action: () => {
+          navigate(`/teams?member=${person.id}`);
+          onClose();
+        },
+      });
+    const actions = commands.filter((c) => fold(c.label).includes(q) || fold(c.group).includes(q));
+    return [...hits, ...actions];
+  }, [commands, query, debounced, search.data, navigate, onClose]);
 
   useEffect(() => {
     if (open) {
@@ -263,8 +331,8 @@ export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPalet
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Digite um comando ou busque uma ação..."
-                aria-label="Buscar comando"
+                placeholder="Busque tarefas, projetos, pessoas ou ações…"
+                aria-label="Buscar"
                 className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
               />
               <kbd className="rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
@@ -275,7 +343,7 @@ export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPalet
             <div className="max-h-80 overflow-y-auto p-2" role="listbox">
               {filtered.length === 0 ? (
                 <p className="px-3 py-6 text-center text-sm text-[var(--text-muted)]">
-                  Nenhum comando encontrado para "{query}".
+                  {search.isFetching ? "Buscando…" : `Nada encontrado para "${query}".`}
                 </p>
               ) : (
                 filtered.map((item, idx) => {
@@ -296,9 +364,12 @@ export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPalet
                           : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]",
                       )}
                     >
-                      <span className="flex items-center gap-2.5">
+                      <span className="flex min-w-0 items-center gap-2.5">
                         <Icon className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
-                        <span className="font-medium">{item.label}</span>
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{item.label}</span>
+                          {item.hint && <span className="block truncate text-xs text-[var(--text-muted)]">{item.hint}</span>}
+                        </span>
                       </span>
                       <span className="flex items-center gap-2">
                         <span className="text-[11px] text-[var(--text-muted)]">{item.group}</span>
