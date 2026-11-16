@@ -15,6 +15,9 @@ class DashboardCounts(BaseModel):
     at_risk: int
     total_open: int
     completed_total: int
+    in_progress: int = 0
+    blocked: int = 0
+    completed_today: int = 0
 
 
 class StatusDistributionItem(BaseModel):

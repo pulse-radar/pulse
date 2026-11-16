@@ -12,7 +12,7 @@ import { motion } from "motion/react";
 
 import { ApiError } from "@/shared/lib/api-client";
 import { cn } from "@/shared/lib/cn";
-import { DeadlineBadge, useToast, type DeadlineState } from "@/shared/ui";
+import { DeadlineBadge, useToast, type DeadlineState, ProgressBar } from "@/shared/ui";
 
 import { useUpdateTask } from "./api";
 import type { TaskItem, TaskPriority, TaskStatus } from "./types";
@@ -320,6 +320,16 @@ export function TaskCard({
             </span>
           )}
         </div>
+
+        {task.checklist_total > 0 && (
+          <ProgressBar
+            className="mt-2.5"
+            size="sm"
+            showValue
+            value={task.progress_percent ?? Math.round((100 * task.checklist_completed) / task.checklist_total)}
+            label={`Progresso de ${task.title}`}
+          />
+        )}
 
         {(task.labels.length > 0 || task.participants.length > 0) && (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

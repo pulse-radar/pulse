@@ -72,6 +72,8 @@ export interface TaskItem {
   labels: LabelItem[];
   checklist_total: number;
   checklist_completed: number;
+  /** completed / total checklist items; null when the task has no checklist */
+  progress_percent?: number | null;
   blocked_by_count: number;
   blocking_count: number;
   is_blocked_by_dependencies: boolean;
@@ -183,6 +185,8 @@ export interface ChecklistItem {
   position: number;
   assignee_id: string | null;
   completed_at: string | null;
+  due_date?: string | null;
+  is_required?: boolean;
   created_at: string;
 }
 

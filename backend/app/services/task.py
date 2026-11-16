@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, time
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, PulseError
@@ -157,6 +158,7 @@ def enrich_task(
         labels=[LabelResponse.model_validate(lbl) for lbl in lbl_list],
         checklist_total=cl_total,
         checklist_completed=cl_completed,
+        progress_percent=round(100 * cl_completed / cl_total) if cl_total else None,
         blocked_by_count=blocked_by_count,
         blocking_count=blocking_count,
         is_blocked_by_dependencies=unresolved_blocked > 0,
@@ -218,6 +220,20 @@ class TaskService:
     ) -> None:
         if target_status != TaskStatus.DONE:
             return
+        required_open = await self.session.scalar(
+            select(func.count(TaskChecklist.id)).where(
+                TaskChecklist.organization_id == self.organization_id,
+                TaskChecklist.task_id == task.id,
+                TaskChecklist.is_required.is_(True),
+                TaskChecklist.is_completed.is_(False),
+            )
+        )
+        is_admin_actor = actor_role in (MembershipRole.OWNER.value, MembershipRole.ADMIN.value)
+        if required_open and not (override_blocked and is_admin_actor):
+            raise ConflictError(
+                code="CHECKLIST_REQUIRED_OPEN",
+                message=f"Conclua os itens obrigatórios do checklist antes de finalizar ({required_open} pendente(s)).",
+            )
         stats = await self.repo.get_dependency_stats_map([task.id])
         _, _, unresolved = stats.get(task.id, (0, 0, 0))
         if unresolved == 0:
@@ -675,6 +691,8 @@ class TaskService:
             title=payload.title.strip(),
             position=next_pos,
             assignee_id=payload.assignee_id,
+            due_date=payload.due_date,
+            is_required=payload.is_required,
         )
         self.session.add(item)
         await self.session.flush()
@@ -705,6 +723,13 @@ class TaskService:
         elif payload.assignee_id is not None:
             await self._validate_org_user(payload.assignee_id)
             item.assignee_id = payload.assignee_id
+        if payload.clear_due_date:
+            item.due_date = None
+        elif payload.due_date is not None:
+            item.due_date = payload.due_date
+        if payload.is_required is not None:
+            item.is_required = payload.is_required
+        toggled = payload.is_completed is not None and payload.is_completed != item.is_completed
         if payload.is_completed is not None:
             item.is_completed = payload.is_completed
             item.completed_at = datetime.now(UTC) if payload.is_completed else None
@@ -714,7 +739,11 @@ class TaskService:
             actor_id=actor_id,
             entity_type="TASK",
             entity_id=task_id,
-            action="CHECKLIST_ITEM_UPDATED",
+            action=(
+                ("CHECKLIST_ITEM_COMPLETED" if item.is_completed else "CHECKLIST_ITEM_REOPENED")
+                if toggled
+                else "CHECKLIST_ITEM_UPDATED"
+            ),
             metadata_json={"title": item.title, "is_completed": item.is_completed},
         )
         return ChecklistItemResponse.model_validate(item)

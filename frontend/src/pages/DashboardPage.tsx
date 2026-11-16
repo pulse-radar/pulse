@@ -325,11 +325,17 @@ export function DashboardPage() {
             {totalTracked > 0 && (
               <div className="flex items-center gap-4 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/50 p-4">
                 <ProgressRing value={counts.completed_total} total={totalTracked} />
-                <dl className="space-y-2 text-sm">
+                <dl className="grid grid-cols-2 gap-x-5 gap-y-2 text-sm">
                   <div>
                     <dt className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Concluídas</dt>
                     <dd className="font-mono font-semibold text-[var(--state-completed-fg)]">
                       <CountUp value={counts.completed_total} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Hoje</dt>
+                    <dd className="font-mono font-semibold text-[var(--state-completed-fg)]">
+                      +<CountUp value={counts.completed_today ?? 0} />
                     </dd>
                   </div>
                   <div>
@@ -338,6 +344,20 @@ export function DashboardPage() {
                       <CountUp value={counts.total_open} />
                     </dd>
                   </div>
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Em andamento</dt>
+                    <dd className="font-mono font-semibold text-[var(--accent-primary)]">
+                      <CountUp value={counts.in_progress ?? 0} />
+                    </dd>
+                  </div>
+                  {(counts.blocked ?? 0) > 0 && (
+                    <div className="col-span-2">
+                      <dt className="sr-only">Bloqueadas</dt>
+                      <dd className="text-xs font-medium text-[var(--state-overdue-fg)]">
+                        {counts.blocked} {counts.blocked === 1 ? "bloqueada" : "bloqueadas"}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </div>
             )}

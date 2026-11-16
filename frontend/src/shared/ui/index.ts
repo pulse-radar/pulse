@@ -9,3 +9,4 @@ export * from "./Toast";
 
 export * from "./CountUp";
 export * from "./UserAvatar";
+export * from "./ProgressBar";

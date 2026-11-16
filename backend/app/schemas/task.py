@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -148,6 +148,8 @@ class TaskResponse(BaseModel):
     labels: list[LabelResponse] = Field(default_factory=list)
     checklist_total: int = 0
     checklist_completed: int = 0
+    # Derived, never stored: completed / total checklist items (None when there is no checklist).
+    progress_percent: int | None = None
     blocked_by_count: int = 0
     blocking_count: int = 0
     is_blocked_by_dependencies: bool = False
@@ -163,6 +165,8 @@ class TaskListResponse(BaseModel):
 class ChecklistItemCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     assignee_id: UUID | None = None
+    due_date: date | None = None
+    is_required: bool = False
 
 
 class ChecklistItemUpdate(BaseModel):
@@ -170,6 +174,9 @@ class ChecklistItemUpdate(BaseModel):
     is_completed: bool | None = None
     assignee_id: UUID | None = None
     clear_assignee: bool = False
+    due_date: date | None = None
+    clear_due_date: bool = False
+    is_required: bool | None = None
 
 
 class ChecklistReorderRequest(BaseModel):
@@ -186,6 +193,8 @@ class ChecklistItemResponse(BaseModel):
     position: int
     assignee_id: UUID | None = None
     completed_at: datetime | None = None
+    due_date: date | None = None
+    is_required: bool = False
     created_at: datetime
 
 

@@ -1,4 +1,5 @@
 import {
+  Asterisk,
   Activity,
   Check,
   CheckSquare,
@@ -23,7 +24,7 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import { useTeams } from "@/features/teams/api";
 import { ApiError, apiRequest } from "@/shared/lib/api-client";
 import { cn } from "@/shared/lib/cn";
-import { Button, DeadlineBadge, useToast, type DeadlineState } from "@/shared/ui";
+import { Button, DeadlineBadge, ProgressBar, useToast, type DeadlineState } from "@/shared/ui";
 
 import {
   useAddChecklistItem,
@@ -124,6 +125,8 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
   const [showNewLabel, setShowNewLabel] = useState(false);
 
   const [newChecklistTitle, setNewChecklistTitle] = useState("");
+  const [newChecklistRequired, setNewChecklistRequired] = useState(false);
+  const [newChecklistDate, setNewChecklistDate] = useState("");
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingItemTitle, setEditingItemTitle] = useState("");
 
@@ -300,9 +303,13 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
     e.preventDefault();
     if (!newChecklistTitle.trim()) return;
     addChecklist.mutate(
-      { title: newChecklistTitle.trim() },
+      { title: newChecklistTitle.trim(), is_required: newChecklistRequired, due_date: newChecklistDate || null },
       {
-        onSuccess: () => setNewChecklistTitle(""),
+        onSuccess: () => {
+          setNewChecklistTitle("");
+          setNewChecklistRequired(false);
+          setNewChecklistDate("");
+        },
       },
     );
   };
@@ -332,6 +339,11 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
       onSuccess: () => setNewComment(""),
     });
   };
+
+  const requiredOpen = (checklist ?? []).filter((i) => i.is_required && !i.is_completed).length;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const formatItemDate = (iso: string) =>
+    new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
   const selectClass =
     "h-9 w-full rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none";
@@ -723,36 +735,61 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
                 <div className="space-y-4">
                   {task.checklist_total > 0 && (
                     <div>
-                      <div className="mb-1 flex justify-between text-xs text-[var(--text-secondary)]">
-                        <span>Progresso</span>
-                        <span className="font-mono">
-                          {task.checklist_completed} de {task.checklist_total}
+                      <div className="mb-1.5 flex items-baseline justify-between text-xs text-[var(--text-secondary)]">
+                        <span className="font-semibold uppercase tracking-wider text-[var(--text-muted)]">Progresso</span>
+                        <span>
+                          <strong className="font-mono text-sm text-[var(--text-primary)]">{task.progress_percent ?? 0}%</strong>
+                          <span className="ml-1.5 font-mono">
+                            {task.checklist_completed} de {task.checklist_total}
+                          </span>
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]">
-                        <div
-                          className="h-full bg-[var(--state-completed-fg)] transition-all"
-                          style={{
-                            width: `${Math.round((task.checklist_completed / task.checklist_total) * 100)}%`,
-                          }}
-                        />
-                      </div>
+                      <ProgressBar value={task.progress_percent ?? 0} label="Progresso do checklist" />
+                      {requiredOpen > 0 && (
+                        <p className="mt-1.5 text-xs text-[var(--state-today-fg)]">
+                          {requiredOpen === 1 ? "1 item obrigatório pendente" : `${requiredOpen} itens obrigatórios pendentes`}: a
+                          tarefa só pode ser concluída depois.
+                        </p>
+                      )}
                     </div>
                   )}
 
                   {canWrite && (
-                    <form onSubmit={handleAddChecklist} className="flex gap-2">
-                      <input
-                        type="text"
-                        value={newChecklistTitle}
-                        onChange={(e) => setNewChecklistTitle(e.target.value)}
-                        placeholder="Novo item do checklist..."
-                        className="h-9 flex-1 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
-                      />
-                      <Button type="submit" size="sm" loading={addChecklist.isPending}>
-                        <Plus className="h-4 w-4" />
-                        Adicionar
-                      </Button>
+                    <form onSubmit={handleAddChecklist} className="space-y-2">
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={newChecklistTitle}
+                          onChange={(e) => setNewChecklistTitle(e.target.value)}
+                          placeholder="Novo item do checklist..."
+                          aria-label="Novo item do checklist"
+                          className="h-9 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
+                        />
+                        <Button type="submit" size="sm" loading={addChecklist.isPending}>
+                          <Plus className="h-4 w-4" />
+                          Adicionar
+                        </Button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--text-secondary)]">
+                        <label className="flex cursor-pointer items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={newChecklistRequired}
+                            onChange={(e) => setNewChecklistRequired(e.target.checked)}
+                            className="accent-[var(--accent-primary)]"
+                          />
+                          Obrigatório para concluir a tarefa
+                        </label>
+                        <label className="flex items-center gap-1.5">
+                          Data
+                          <input
+                            type="date"
+                            value={newChecklistDate}
+                            onChange={(e) => setNewChecklistDate(e.target.value)}
+                            className="h-7 rounded-[var(--radius-xs)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 text-xs text-[var(--text-primary)]"
+                          />
+                        </label>
+                      </div>
                     </form>
                   )}
 
@@ -798,20 +835,56 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
                               className="flex-1 rounded border border-[var(--border-focus)] bg-transparent px-2 py-0.5 text-sm text-[var(--text-primary)] focus:outline-none"
                             />
                           ) : (
-                            <span
-                              className={cn(
-                                "truncate text-sm",
-                                item.is_completed
-                                  ? "line-through text-[var(--text-muted)]"
-                                  : "text-[var(--text-primary)]",
+                            <span className="min-w-0">
+                              <span
+                                className={cn(
+                                  "block truncate text-sm transition-colors duration-300",
+                                  item.is_completed
+                                    ? "line-through text-[var(--text-muted)]"
+                                    : "text-[var(--text-primary)]",
+                                )}
+                              >
+                                {item.title}
+                              </span>
+                              {(item.is_required || item.due_date) && (
+                                <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                  {item.is_required && (
+                                    <span className="rounded bg-[var(--state-today-bg)] px-1.5 py-px font-semibold text-[var(--state-today-fg)]">
+                                      Obrigatório
+                                    </span>
+                                  )}
+                                  {item.due_date && (
+                                    <span
+                                      className={cn(
+                                        "font-mono",
+                                        !item.is_completed && item.due_date < todayIso
+                                          ? "text-[var(--state-overdue-fg)]"
+                                          : "text-[var(--text-muted)]",
+                                      )}
+                                    >
+                                      {formatItemDate(item.due_date)}
+                                    </span>
+                                  )}
+                                </span>
                               )}
-                            >
-                              {item.title}
                             </span>
                           )}
                         </div>
                         {canWrite && (
                           <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={item.is_required ? "Tornar item opcional" : "Tornar item obrigatório"}
+                              aria-pressed={Boolean(item.is_required)}
+                              title={item.is_required ? "Obrigatório: clique para tornar opcional" : "Tornar obrigatório"}
+                              onClick={() => updateChecklist.mutate({ itemId: item.id, payload: { is_required: !item.is_required } })}
+                              className={cn(
+                                "rounded p-1 hover:bg-[var(--bg-surface-muted)] cursor-pointer",
+                                item.is_required ? "text-[var(--state-today-fg)]" : "text-[var(--text-muted)] hover:text-[var(--text-primary)]",
+                              )}
+                            >
+                              <Asterisk className="h-3.5 w-3.5" />
+                            </button>
                             <button
                               type="button"
                               aria-label="Editar item"

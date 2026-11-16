@@ -213,6 +213,17 @@ function TaskTile({
         {task.project && (
           <p className={cn("mt-[0.6vh] truncate text-slate-400", hero ? "text-[2.4vh]" : "text-[1.6vh]")}>{task.project.name}</p>
         )}
+        {task.checklist_total > 0 && (
+          <div className="mt-[1.2vh] flex items-center gap-3" aria-label={`Checklist ${task.checklist_completed} de ${task.checklist_total}`}>
+            <div className="h-[0.7vh] flex-1 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-cyan-300 transition-[width] duration-700"
+                style={{ width: `${task.progress_percent ?? 0}%` }}
+              />
+            </div>
+            <span className={cn("font-mono text-slate-300", hero ? "text-[2vh]" : "text-[1.5vh]")}>{task.progress_percent ?? 0}%</span>
+          </div>
+        )}
       </div>
       <div className="mt-[1.6vh] flex items-center gap-3">
         <UserAvatar name={task.assignee?.full_name ?? "?"} url={avatar} size={hero ? 64 : 40} />

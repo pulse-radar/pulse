@@ -2,9 +2,12 @@ from collections import Counter
 from datetime import UTC, datetime
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.deadline import DEFAULT_TIMEZONE, resolve_zoneinfo
 from app.domain.enums import DeadlineState, RiskLevel, TaskPriority, TaskStatus
+from app.models.organization import Organization
 from app.repositories.audit import ActivityLogRepository
 from app.repositories.project import ProjectRepository
 from app.repositories.task import TaskRepository
@@ -54,10 +57,18 @@ class DashboardService:
         project_open_counts: Counter[UUID] = Counter()
         project_overdue_counts: Counter[UUID] = Counter()
 
+        org_tz = resolve_zoneinfo(
+            await self.session.scalar(select(Organization.default_timezone).where(Organization.id == self.organization_id))
+            or DEFAULT_TIMEZONE
+        )
+        today_local = now.astimezone(org_tz).date()
+        completed_today = 0
         for item in enriched:
             status_counter[item.status] += 1
             if item.status == TaskStatus.DONE:
                 completed_total += 1
+                if item.completed_at and item.completed_at.astimezone(org_tz).date() == today_local:
+                    completed_today += 1
                 continue
             if item.status == TaskStatus.CANCELLED:
                 continue
@@ -133,6 +144,9 @@ class DashboardService:
                 at_risk=at_risk_count,
                 total_open=total_open,
                 completed_total=completed_total,
+                in_progress=status_counter.get(TaskStatus.IN_PROGRESS, 0),
+                blocked=status_counter.get(TaskStatus.BLOCKED, 0),
+                completed_today=completed_today,
             ),
             overdue_tasks=overdue_tasks[:10],
             today_tasks=today_tasks[:10],

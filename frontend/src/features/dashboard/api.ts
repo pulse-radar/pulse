@@ -11,6 +11,9 @@ export interface DashboardCounts {
   at_risk: number;
   total_open: number;
   completed_total: number;
+  in_progress?: number;
+  blocked?: number;
+  completed_today?: number;
 }
 
 export interface StatusDistributionItem {

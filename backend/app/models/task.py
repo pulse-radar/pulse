@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -103,6 +103,9 @@ class TaskChecklist(UUIDMixin, TenantMixin, TimestampMixin, Base):
         nullable=True,
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Optional due date of the item and whether it must be done before the task can be completed.
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    is_required: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class TaskDependency(UUIDMixin, TenantMixin, TimestampMixin, Base):

@@ -322,7 +322,7 @@ export function useChecklist(taskId: string | null) {
 export function useAddChecklistItem(taskId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { title: string; assignee_id?: string | null }) =>
+    mutationFn: (payload: { title: string; assignee_id?: string | null; due_date?: string | null; is_required?: boolean }) =>
       apiRequest<ChecklistItem>(`/api/v1/tasks/${taskId}/checklist`, {
         method: "POST",
         body: JSON.stringify(payload),
@@ -344,13 +344,44 @@ export function useUpdateChecklistItem(taskId: string) {
       payload,
     }: {
       itemId: string;
-      payload: { title?: string; is_completed?: boolean; assignee_id?: string | null; clear_assignee?: boolean };
+      payload: {
+        title?: string;
+        is_completed?: boolean;
+        assignee_id?: string | null;
+        clear_assignee?: boolean;
+        due_date?: string | null;
+        clear_due_date?: boolean;
+        is_required?: boolean;
+      };
     }) =>
       apiRequest<ChecklistItem>(`/api/v1/tasks/${taskId}/checklist/${itemId}`, {
         method: "PATCH",
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
+    // Optimistic: the checkbox and the progress bar react immediately; rollback on error.
+    onMutate: async ({ itemId, payload }) => {
+      await queryClient.cancelQueries({ queryKey: ["task", taskId, "checklist"] });
+      const prevList = queryClient.getQueryData<ChecklistItem[]>(["task", taskId, "checklist"]);
+      const prevTask = queryClient.getQueryData<TaskItem>(["task", taskId]);
+      if (prevList) {
+        const next = prevList.map((i) => (i.id === itemId ? { ...i, ...payload, is_completed: payload.is_completed ?? i.is_completed } : i));
+        queryClient.setQueryData(["task", taskId, "checklist"], next);
+        if (prevTask && payload.is_completed !== undefined) {
+          const done = next.filter((i) => i.is_completed).length;
+          queryClient.setQueryData<TaskItem>(["task", taskId], {
+            ...prevTask,
+            checklist_completed: done,
+            progress_percent: next.length ? Math.round((100 * done) / next.length) : null,
+          });
+        }
+      }
+      return { prevList, prevTask };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prevList) queryClient.setQueryData(["task", taskId, "checklist"], ctx.prevList);
+      if (ctx?.prevTask) queryClient.setQueryData(["task", taskId], ctx.prevTask);
+    },
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["task", taskId, "checklist"] });
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
       void queryClient.invalidateQueries({ queryKey: ["task", taskId] });
