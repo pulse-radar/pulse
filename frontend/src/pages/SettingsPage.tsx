@@ -2,6 +2,7 @@ import { Building2, ChevronRight, Users } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
+import { WeeklyReportCard } from "@/features/reports/WeeklyReportCard";
 import { useWhatsAppMe } from "@/features/whatsapp/api";
 import { WhatsAppGatewayCard } from "@/features/whatsapp/WhatsAppGatewayCard";
 import { WhatsAppGroupsCard } from "@/features/whatsapp/WhatsAppGroupsCard";
@@ -41,6 +42,8 @@ export function SettingsPage() {
           <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
         </Link>
       </Card>
+
+      <WeeklyReportCard />
 
       {whatsapp.data?.is_platform_admin && whatsapp.data.enabled && <WhatsAppGatewayCard />}
 

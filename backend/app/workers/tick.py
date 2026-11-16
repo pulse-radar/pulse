@@ -69,6 +69,19 @@ async def _send_whatsapp() -> dict | None:
     return {"individual": individual, "groups": groups}
 
 
+async def _send_weekly_reports() -> dict:
+    from app.core.database import async_session_factory
+    from app.integrations.email import get_email_sender
+    from app.integrations.whatsapp.registry import get_whatsapp_gateway
+    from app.services.weekly_report import process_weekly_reports
+
+    async with async_session_factory() as session:
+        async with session.begin():
+            return await process_weekly_reports(
+                session, email_sender=get_email_sender(), gateway=get_whatsapp_gateway()
+            )
+
+
 async def run_tick(budget_seconds: float = 25.0) -> dict:
     global _last_purge
     if _tick_lock.locked():
@@ -86,6 +99,11 @@ async def run_tick(budget_seconds: float = 25.0) -> dict:
         except Exception:  # noqa: BLE001
             logger.exception("Tick: WhatsApp batch failed")
             result["whatsapp"] = "error"
+        try:
+            result["weekly_report"] = await _send_weekly_reports()
+        except Exception:  # noqa: BLE001
+            logger.exception("Tick: weekly report failed")
+            result["weekly_report"] = "error"
         try:
             result["imports"] = await _drain_imports(deadline)
         except Exception:  # noqa: BLE001

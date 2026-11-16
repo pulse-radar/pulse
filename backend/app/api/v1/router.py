@@ -13,6 +13,7 @@ from app.api.v1.projects import router as projects_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.teams import router as teams_router
 from app.api.v1.users import router as users_router
+from app.api.v1.weekly_report import router as weekly_report_router
 from app.api.v1.whatsapp import router as whatsapp_router
 
 api_v1_router = APIRouter()
@@ -30,3 +31,4 @@ api_v1_router.include_router(imports_router)
 api_v1_router.include_router(whatsapp_router)
 api_v1_router.include_router(users_router)
 api_v1_router.include_router(project_templates_router)
+api_v1_router.include_router(weekly_report_router)
