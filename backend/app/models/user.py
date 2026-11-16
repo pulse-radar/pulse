@@ -32,6 +32,9 @@ class User(UUIDMixin, TimestampMixin, Base):
     whatsapp_org_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
     )
+    # Two-step verification: after the password, a code is sent by WhatsApp or e-mail.
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    mfa_channel: Mapped[str | None] = mapped_column(String(16), nullable=True)  # WHATSAPP | EMAIL
 
     memberships: Mapped[list["Membership"]] = relationship(  # noqa: F821
         back_populates="user",
@@ -72,3 +75,20 @@ class WhatsAppVerification(UUIDMixin, TimestampMixin, Base):
     organization_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
     )
+
+
+class MfaChallenge(UUIDMixin, TimestampMixin, Base):
+    """A 6-digit code waiting to be typed (login or enabling 2-step). Only the hash is stored."""
+
+    __tablename__ = "mfa_challenges"
+
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False)  # LOGIN | SETUP
+    channel: Mapped[str] = mapped_column(String(16), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    remember_me: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -19,10 +19,36 @@ export function fetchMe(): Promise<AuthMeResponse> {
   return apiRequest<AuthMeResponse>("/api/v1/auth/me");
 }
 
-export function loginUser(payload: LoginPayload): Promise<AuthTokenResponse> {
-  return apiRequest<AuthTokenResponse>("/api/v1/auth/login", {
+/** Password accepted, but a 6-digit code (WhatsApp or e-mail) is still needed. */
+export interface MfaChallenge {
+  mfa_required: true;
+  challenge_id: string;
+  channel: "WHATSAPP" | "EMAIL";
+  destination: string;
+}
+
+export function isMfaChallenge(res: unknown): res is MfaChallenge {
+  return Boolean(res && typeof res === "object" && (res as MfaChallenge).mfa_required === true);
+}
+
+export function loginUser(payload: LoginPayload): Promise<AuthTokenResponse | MfaChallenge> {
+  return apiRequest<AuthTokenResponse | MfaChallenge>("/api/v1/auth/login", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export function verifyLoginCode(challengeId: string, code: string): Promise<AuthTokenResponse> {
+  return apiRequest<AuthTokenResponse>("/api/v1/auth/login/verify", {
+    method: "POST",
+    body: JSON.stringify({ challenge_id: challengeId, code }),
+  });
+}
+
+export function resendLoginCode(challengeId: string): Promise<MfaChallenge> {
+  return apiRequest<MfaChallenge>("/api/v1/auth/login/resend", {
+    method: "POST",
+    body: JSON.stringify({ challenge_id: challengeId }),
   });
 }
 

@@ -14,7 +14,10 @@ import { apiRequest } from "@/shared/lib/api-client";
 
 import {
   fetchMe,
+  isMfaChallenge,
   loginUser,
+  verifyLoginCode,
+  type MfaChallenge,
   logoutUser,
   registerUser,
   type LoginPayload,
@@ -35,7 +38,9 @@ interface AuthContextValue {
   organization: AuthOrganization | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (payload: LoginPayload) => Promise<void>;
+  /** Resolves with a challenge when the 2-step code is still needed (then call verifyMfa). */
+  login: (payload: LoginPayload) => Promise<MfaChallenge | null>;
+  verifyMfa: (challengeId: string, code: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
   updateOrganizationName: (name: string) => Promise<void>;
@@ -87,6 +92,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (payload: LoginPayload) => {
     const res = await loginUser(payload);
+    if (isMfaChallenge(res)) return res;
+    setUser(res.user);
+    setOrganization(normalizeOrg(res.organization));
+    return null;
+  }, []);
+
+  const verifyMfa = useCallback(async (challengeId: string, code: string) => {
+    const res = await verifyLoginCode(challengeId, code);
     setUser(res.user);
     setOrganization(normalizeOrg(res.organization));
   }, []);
@@ -121,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         isAuthenticated: user !== null,
         login,
+        verifyMfa,
         register,
         logout,
         updateOrganizationName,

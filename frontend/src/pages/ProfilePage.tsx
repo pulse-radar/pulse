@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
+import { MfaCard } from "@/features/auth/MfaCard";
 import { WhatsAppChannel } from "@/features/whatsapp/WhatsAppChannel";
 import { useNotificationPreferences } from "@/features/notifications/api";
 import { useOrganizationMembers } from "@/features/tasks/api";
@@ -75,6 +76,8 @@ export function ProfilePage() {
       <PushCard />
 
       <CalendarSyncCard />
+
+      <MfaCard recommended={organization?.role === "OWNER" || organization?.role === "ADMIN"} />
 
       <Card>
         <h2 className="text-base font-bold">Meu WhatsApp</h2>

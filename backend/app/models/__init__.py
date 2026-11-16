@@ -28,12 +28,13 @@ from app.models.task import (
     TaskLabelAssignment,
 )
 from app.models.team import Team, TeamMember
-from app.models.user import PasswordResetToken, User, WhatsAppVerification
+from app.models.user import MfaChallenge, PasswordResetToken, User, WhatsAppVerification
 from app.models.weekly_report import WeeklyReportSettings
 from app.models.whatsapp import WhatsAppGroupLink, WhatsAppInboundMessage
 
 __all__ = [
     "Base",
+    "MfaChallenge",
     "PushSubscription",
     "SystemSetting",
     "AppError",

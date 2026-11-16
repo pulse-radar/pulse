@@ -81,6 +81,11 @@ class AuthService:
         return self._build_token_response(user, org, membership.role)
 
     async def login(self, payload: LoginRequest) -> TokenResponse:
+        user, org, role = await self.authenticate(payload)
+        return self._build_token_response(user, org, role)
+
+    async def authenticate(self, payload: LoginRequest) -> tuple[User, Organization, str]:
+        """Password + account checks; returns who is logging in (tokens are issued separately)."""
         user = await self.users.get_by_email(payload.email)
         if not verify_password_or_dummy(payload.password, user.password_hash if user else None) or user is None:
             raise UnauthorizedError(code="INVALID_CREDENTIALS", message="Invalid email or password.")
@@ -102,6 +107,14 @@ class AuthService:
                 message="Organization is inactive.",
             )
 
+        return user, org, membership.role
+
+    async def tokens_for_user(self, user: User) -> TokenResponse:
+        """Tokens for the default workspace (after the 2-step code)."""
+        membership = await self.memberships.get_default_for_user(user.id)
+        org = await self.orgs.get_by_id(membership.organization_id) if membership else None
+        if membership is None or org is None or not org.is_active:
+            raise UnauthorizedError(code="NO_ACTIVE_ORGANIZATION", message="No active organization membership found.")
         return self._build_token_response(user, org, membership.role)
 
     async def refresh(self, refresh_token: str) -> TokenResponse:

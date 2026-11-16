@@ -24,6 +24,7 @@ from app.schemas.auth import (
     TokenResponse,
     UserResponse,
 )
+from app.services import mfa
 from app.services.auth import AuthService
 from app.services.password_reset import PasswordResetService, deliver_reset_email
 
@@ -72,15 +73,79 @@ async def register(
     return tokens
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse | mfa.MfaChallengeOut)
 async def login(
     payload: LoginRequest,
     response: Response,
     session: AsyncSession = Depends(get_db_session),
-) -> TokenResponse:
-    tokens = await AuthService(session).login(payload)
+) -> TokenResponse | mfa.MfaChallengeOut:
+    svc = AuthService(session)
+    user, org, role = await svc.authenticate(payload)
+    if user.mfa_enabled:
+        # Password is right, but the session only starts after the code (202 = one more step).
+        response.status_code = status.HTTP_202_ACCEPTED
+        return await mfa.start_challenge(
+            session, user, purpose="LOGIN", channel=user.mfa_channel or "EMAIL", remember_me=payload.remember_me
+        )
+    tokens = svc._build_token_response(user, org, role)
     _set_auth_cookies(response, tokens, remember_me=payload.remember_me)
     return tokens
+
+
+@router.post("/login/verify", response_model=TokenResponse)
+async def login_verify(
+    payload: mfa.MfaVerifyRequest,
+    response: Response,
+    session: AsyncSession = Depends(get_db_session),
+) -> TokenResponse:
+    user, challenge = await mfa.verify(session, payload.challenge_id, payload.code, purpose="LOGIN")
+    tokens = await AuthService(session).tokens_for_user(user)
+    _set_auth_cookies(response, tokens, remember_me=challenge.remember_me)
+    return tokens
+
+
+@router.post("/login/resend", response_model=mfa.MfaChallengeOut)
+async def login_resend(
+    payload: mfa.MfaChallengeRef,
+    session: AsyncSession = Depends(get_db_session),
+) -> mfa.MfaChallengeOut:
+    return await mfa.resend(session, payload.challenge_id)
+
+
+@router.get("/mfa", response_model=mfa.MfaStatus)
+async def mfa_status(auth: AuthContext = Depends(get_current_auth)) -> mfa.MfaStatus:
+    return await mfa.status_for(auth.user)
+
+
+@router.post("/mfa/setup", response_model=mfa.MfaChallengeOut)
+async def mfa_setup(
+    payload: mfa.MfaSetupRequest,
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
+) -> mfa.MfaChallengeOut:
+    if payload.channel == "WHATSAPP" and not (auth.user.whatsapp_phone and auth.user.whatsapp_verified_at):
+        from app.core.exceptions import PulseError
+
+        raise PulseError(code="WHATSAPP_NOT_VERIFIED", message="Confirme seu WhatsApp no perfil antes.", status_code=422)
+    return await mfa.start_challenge(session, auth.user, purpose="SETUP", channel=payload.channel)
+
+
+@router.post("/mfa/confirm", response_model=mfa.MfaStatus)
+async def mfa_confirm(
+    payload: mfa.MfaVerifyRequest,
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
+) -> mfa.MfaStatus:
+    return await mfa.enable(session, auth.user, payload.challenge_id, payload.code)
+
+
+@router.post("/mfa/disable", response_model=mfa.MfaStatus)
+async def mfa_disable(
+    payload: mfa.MfaDisableRequest,
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
+) -> mfa.MfaStatus:
+    return await mfa.disable(session, auth.user, payload.password)
 
 
 @router.post("/refresh", response_model=TokenResponse)
