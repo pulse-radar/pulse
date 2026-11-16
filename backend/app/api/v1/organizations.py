@@ -20,6 +20,7 @@ from app.schemas.organization import (
     MemberProfileUpdated,
     MemberRoleUpdateRequest,
     OrganizationMemberResponse,
+    OrganizationUpdateRequest,
 )
 from app.services.member_profile import ADMIN_ROLES, AVATAR_MAX_BYTES, MemberProfileService
 from app.services.whatsapp import mask_phone
@@ -63,6 +64,30 @@ def _member_out(
 async def _one(session: AsyncSession, auth: AuthContext, user_id: UUID) -> OrganizationMemberResponse:
     user, membership = await MemberProfileService(session, auth.organization.id).member(user_id)
     return _member_out(user, membership, auth, await _pending_reply_users(session, [user_id]))
+
+
+@router.patch("/current")
+async def update_current_organization(
+    payload: OrganizationUpdateRequest,
+    auth: AuthContext = Depends(require_roles(MembershipRole.OWNER, MembershipRole.ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    name = payload.name.strip()
+    auth.organization.name = name
+    await session.flush()
+    await ActivityLogRepository(session, auth.organization.id).record(
+        actor_id=auth.user.id,
+        entity_type="ORGANIZATION",
+        entity_id=auth.organization.id,
+        action="ORGANIZATION_UPDATED",
+        metadata_json={"name": name},
+    )
+    return {
+        "id": str(auth.organization.id),
+        "name": auth.organization.name,
+        "slug": auth.organization.slug,
+        "role": auth.role,
+    }
 
 
 @router.get("/members", response_model=list[OrganizationMemberResponse])

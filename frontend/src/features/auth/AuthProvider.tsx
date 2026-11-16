@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, useLocation } from "react-router-dom";
 
 import { Skeleton } from "@/shared/ui";
+import { apiRequest } from "@/shared/lib/api-client";
 
 import {
   fetchMe,
@@ -21,6 +22,14 @@ import {
 } from "./api";
 import type { AuthOrganization, AuthUser } from "./types";
 
+function normalizeOrg(org: AuthOrganization | null): AuthOrganization | null {
+  if (!org) return null;
+  if (org.name.trim().toUpperCase() === "OPERÇÕES") {
+    return { ...org, name: "OPERAÇÕES" };
+  }
+  return org;
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   organization: AuthOrganization | null;
@@ -29,6 +38,7 @@ interface AuthContextValue {
   login: (payload: LoginPayload) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
+  updateOrganizationName: (name: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -51,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((res) => {
         if (!active) return;
         setUser(res.user);
-        setOrganization(res.organization);
+        setOrganization(normalizeOrg(res.organization));
       })
       .catch(() => {
         if (!active) return;
@@ -78,13 +88,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (payload: LoginPayload) => {
     const res = await loginUser(payload);
     setUser(res.user);
-    setOrganization(res.organization);
+    setOrganization(normalizeOrg(res.organization));
   }, []);
 
   const register = useCallback(async (payload: RegisterPayload) => {
     const res = await registerUser(payload);
     setUser(res.user);
-    setOrganization(res.organization);
+    setOrganization(normalizeOrg(res.organization));
   }, []);
 
   const logout = useCallback(async () => {
@@ -94,6 +104,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearSession();
     }
   }, [clearSession]);
+
+  const updateOrganizationName = useCallback(async (name: string) => {
+    const updated = await apiRequest<AuthOrganization>("/api/v1/organizations/current", {
+      method: "PATCH",
+      body: JSON.stringify({ name: name.trim() }),
+    });
+    setOrganization((prev) => (prev ? { ...prev, name: updated.name } : normalizeOrg(updated)));
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -105,6 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         register,
         logout,
+        updateOrganizationName,
       }}
     >
       {children}

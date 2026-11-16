@@ -136,9 +136,9 @@
     animation: none !important;
   }
 
-  *,
-  *::before,
-  *::after {
+  *:not([data-tv-mode] *):not(.pulse-tv-marquee),
+  *:not([data-tv-mode] *)::before,
+  *:not([data-tv-mode] *)::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }

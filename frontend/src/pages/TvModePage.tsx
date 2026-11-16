@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlarmClock, CalendarClock, Flame, Maximize2, Minimize2, Pause, Play, ShieldAlert, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -163,7 +163,7 @@ function TaskTile({
   hero?: boolean;
 }) {
   const meta = SCENES[scene];
-  const reduce = useReducedMotion();
+  const reduce = false;
   return (
     <motion.article
       initial={reduce ? false : { opacity: 0, y: 28, scale: 0.96 }}
@@ -244,7 +244,7 @@ export function TvModePage() {
   const navigate = useNavigate();
   const { organization } = useAuth();
   const now = useClock();
-  const reduce = useReducedMotion();
+  const reduce = false;
   useWakeLock();
 
   const digest = useQuery({
@@ -336,8 +336,10 @@ export function TvModePage() {
   }, [exit, next, prev, toggleFullscreen]);
 
   const ticker = [...buckets.overdue, ...buckets.today, ...buckets.d1, ...buckets.d3, ...buckets.d5, ...buckets.d7];
+  const tickerRepeats = ticker.length > 0 ? Math.max(1, Math.ceil(6 / ticker.length)) : 1;
+  const tickerTrack = Array.from({ length: tickerRepeats }, () => ticker).flat();
   // constant reading speed: ~7 characters per second, never faster than 20s per lap
-  const tickerSeconds = Math.max(20, Math.round(ticker.reduce((n, t) => n + t.title.length + 24, 0) / 7));
+  const tickerSeconds = Math.max(20, Math.round(tickerTrack.reduce((n, t) => n + t.title.length + 24, 0) / 7));
   const meta = current ? SCENES[current.scene] : SCENES.today;
   const SceneIcon = meta.icon;
   const kpis = [
@@ -350,7 +352,8 @@ export function TvModePage() {
   ];
 
   return (
-    <div className="dark fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[#05060f] text-white" role="region" aria-label="Modo TV">
+    <MotionConfig reducedMotion="never">
+    <div data-tv-mode="true" className="dark fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[#05060f] text-white" role="region" aria-label="Modo TV">
       {/* Ambient light that drifts slowly (also avoids burn-in on office screens). */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <motion.div
@@ -486,13 +489,16 @@ export function TvModePage() {
       <footer className="relative mt-[2vh] overflow-hidden border-t border-white/10 bg-black/30 py-[1.6vh]">
         {ticker.length > 0 ? (
           <div
-            className="flex w-max whitespace-nowrap text-[2vh] text-slate-300"
-            style={reduce ? undefined : { animation: `pulse-marquee ${tickerSeconds}s linear infinite` }}
+            className="pulse-tv-marquee flex w-max whitespace-nowrap text-[2vh] text-slate-300"
+            style={{
+              animation: `pulse-marquee ${tickerSeconds}s linear infinite`,
+              animationPlayState: paused ? "paused" : "running",
+            }}
           >
             {[0, 1].map((copy) => (
-            <div key={copy} aria-hidden={copy === 1} className="flex shrink-0 gap-12 pr-12">
-            {ticker.map((t) => (
-              <span key={t.id} className="inline-flex items-center gap-2">
+            <div key={copy} aria-hidden={copy === 1} className="flex min-w-[100vw] shrink-0 justify-around gap-12 pr-12">
+            {tickerTrack.map((t, idx) => (
+              <span key={`${t.id}-${idx}`} className="inline-flex items-center gap-2">
                 <span className={t.deadline_state === "OVERDUE" ? "text-rose-300" : buckets.today.includes(t) ? "text-amber-300" : "text-cyan-300"}>●</span>
                 {t.due_at ? (
                   <strong className="font-mono">
@@ -530,5 +536,6 @@ export function TvModePage() {
         </div>
       </div>
     </div>
+    </MotionConfig>
   );
 }

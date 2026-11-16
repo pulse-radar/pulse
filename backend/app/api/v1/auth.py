@@ -134,7 +134,13 @@ async def logout(
 
 
 @router.get("/me")
-async def get_me(auth: AuthContext = Depends(get_current_auth)) -> dict:
+async def get_me(
+    auth: AuthContext = Depends(get_current_auth),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    if auth.organization.name.strip().upper() == "OPERÇÕES":
+        auth.organization.name = "OPERAÇÕES"
+        await session.flush()
     return {
         "user": UserResponse.model_validate(auth.user),
         "organization": OrganizationSummary(

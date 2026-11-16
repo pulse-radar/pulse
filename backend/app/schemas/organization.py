@@ -34,3 +34,7 @@ class MemberProfileUpdate(BaseModel):
 class MemberProfileUpdated(BaseModel):
     member: OrganizationMemberResponse
     invite_sent: bool | None = None
+
+
+class OrganizationUpdateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=150)

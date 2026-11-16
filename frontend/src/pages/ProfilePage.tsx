@@ -62,7 +62,7 @@ export function ProfilePage() {
 
       <Card>
         <h2 className="text-base font-bold">Aparência</h2>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">Tema claro, escuro ou automático conforme o sistema.</p>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">Escolha entre o tema claro ou escuro.</p>
         <div className="mt-4">
           <ThemeToggle />
         </div>

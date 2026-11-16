@@ -20,13 +20,13 @@ function getSystemTheme(): ResolvedTheme {
 function readStoredPreference(): ThemePreference {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored === "light" || stored === "dark" || stored === "system") {
+    if (stored === "light" || stored === "dark") {
       return stored;
     }
   } catch {
     // Ignore storage access errors
   }
-  return "system";
+  return "dark";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
