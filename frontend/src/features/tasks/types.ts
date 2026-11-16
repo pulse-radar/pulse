@@ -56,6 +56,14 @@ export interface TaskItem {
   created_by: string | null;
   recurrence?: string | null;
   recurrence_label?: string | null;
+  requires_approval?: boolean;
+  /** PENDING (waiting for a manager) | APPROVED | REJECTED (sent back) */
+  approval_status?: "PENDING" | "APPROVED" | "REJECTED" | null;
+  approval_note?: string | null;
+  approval_requested_by?: string | null;
+  approval_requested_at?: string | null;
+  approval_decided_by?: string | null;
+  approval_decided_at?: string | null;
   created_at: string;
   updated_at: string;
   deadline_state: DeadlineState | "NO_DUE_DATE";
@@ -147,6 +155,7 @@ export interface TaskCreatePayload {
   assignee_id?: string | null;
   label_ids?: string[];
   recurrence?: string | null;
+  requires_approval?: boolean;
 }
 
 export interface TaskUpdatePayload {
@@ -166,6 +175,7 @@ export interface TaskUpdatePayload {
   clear_assignee?: boolean;
   recurrence?: string | null;
   clear_recurrence?: boolean;
+  requires_approval?: boolean;
   expected_version?: number;
   override_blocked?: boolean;
 }

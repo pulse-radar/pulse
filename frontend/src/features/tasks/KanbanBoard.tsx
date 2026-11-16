@@ -23,6 +23,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { wentToApproval } from "@/features/approvals/api";
 import { ApiError } from "@/shared/lib/api-client";
 import { cn } from "@/shared/lib/cn";
 import { Button, useToast } from "@/shared/ui";
@@ -345,6 +346,11 @@ export function KanbanBoard({
         },
       },
       {
+        onSuccess: (updated) => {
+          if (wentToApproval(draggedTask, updated)) {
+            toast({ type: "success", title: "Enviada para aprovação do gestor", description: draggedTask.title });
+          }
+        },
         onError: (err) => {
           const message =
             err instanceof ApiError

@@ -38,6 +38,7 @@ class TaskCreate(BaseModel):
     label_ids: list[UUID] = Field(default_factory=list)
     # DAILY | WEEKDAYS | WEEKLY:0,2 | MONTHLY:5  (see app.domain.recurrence)
     recurrence: str | None = Field(default=None, max_length=40)
+    requires_approval: bool = False
 
     @field_validator("due_at", "start_at")
     @classmethod
@@ -68,6 +69,7 @@ class TaskUpdate(BaseModel):
     clear_assignee: bool = False
     recurrence: str | None = Field(default=None, max_length=40)
     clear_recurrence: bool = False
+    requires_approval: bool | None = None
     expected_version: int | None = None
     override_blocked: bool = False
 
@@ -128,6 +130,13 @@ class TaskResponse(BaseModel):
     created_by: UUID | None = None
     recurrence: str | None = None
     recurrence_label: str | None = None
+    requires_approval: bool = False
+    approval_status: str | None = None
+    approval_note: str | None = None
+    approval_requested_by: UUID | None = None
+    approval_requested_at: datetime | None = None
+    approval_decided_by: UUID | None = None
+    approval_decided_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -247,3 +256,8 @@ class TaskActivityResponse(BaseModel):
 
 class TaskParticipantsUpdate(BaseModel):
     participant_ids: list[UUID]
+
+
+class ApprovalDecision(BaseModel):
+    approve: bool
+    note: str | None = Field(default=None, max_length=1000)

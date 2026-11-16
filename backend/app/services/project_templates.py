@@ -44,6 +44,7 @@ class TemplateItem(BaseModel):
     required_checklist: list[str] = Field(default_factory=list, max_length=50)
     # Label names; matched to the workspace labels when the template is used.
     labels: list[str] = Field(default_factory=list, max_length=10)
+    requires_approval: bool = False
 
     @field_validator("recurrence")
     @classmethod
@@ -225,6 +226,7 @@ class ProjectTemplateService:
                 assignee_id=assignee_id,
                 recurrence=item.recurrence,
                 label_ids=[labels[n.lower()] for n in item.labels if n.lower() in labels],
+                requires_approval=item.requires_approval,
             ),
             actor_id,
         )
@@ -375,6 +377,7 @@ class ProjectTemplateService:
                     checklist=[c for c, _ in cl],
                     required_checklist=[c for c, req in cl if req],
                     labels=labels.get(t.id, [])[:10],
+                    requires_approval=bool(t.requires_approval),
                 ).model_dump()
             )
         return items

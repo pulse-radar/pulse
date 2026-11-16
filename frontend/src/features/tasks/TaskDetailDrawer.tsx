@@ -22,6 +22,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AttachmentsPanel, type Attachment } from "@/features/attachments/AttachmentsPanel";
 import { CommentFilePicker, CommentFiles, uploadCommentFiles } from "@/features/attachments/CommentAttachments";
+import { ApprovalBanner } from "@/features/approvals/ApprovalBanner";
+import { wentToApproval } from "@/features/approvals/api";
 import { actionLabel } from "@/features/audit/labels";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useSaveTaskAsTemplate } from "@/features/projects/ProjectTemplates";
@@ -107,6 +109,7 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
   const [dueAt, setDueAt] = useState("");
   const [recurrence, setRecurrence] = useState<RecurrenceRule>(null);
   const [overrideBlocked, setOverrideBlocked] = useState(false);
+  const [requiresApproval, setRequiresApproval] = useState(false);
 
   const [newLabelName, setNewLabelName] = useState("");
   const [newLabelColor, setNewLabelColor] = useState("#6366F1");
@@ -168,6 +171,7 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
       setAssigneeId(task.assignee?.id ?? "");
       setDueAt(toDateTimeLocal(task.due_at));
       setRecurrence(task.recurrence ?? null);
+      setRequiresApproval(Boolean(task.requires_approval));
       setOverrideBlocked(false);
     }
   }, [task?.id, task?.version]);
@@ -215,10 +219,15 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
           clear_recurrence: !recurrence && Boolean(task.recurrence),
           expected_version: task.version,
           override_blocked: overrideBlocked,
+          requires_approval: requiresApproval !== Boolean(task.requires_approval) ? requiresApproval : undefined,
         },
       },
       {
-        onSuccess: () => {
+        onSuccess: (updated) => {
+          if (wentToApproval(task, updated)) {
+            toast({ type: "success", title: "Enviada para aprovação do gestor", description: "Você será avisado quando for aprovada." });
+            return;
+          }
           toast({ type: "success", title: "Alterações salvas" });
         },
         onError: (err) => {
@@ -474,6 +483,11 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
             <div className="flex-1 overflow-y-auto p-5">
               {tab === "overview" && (
                 <form id="task-overview-form" onSubmit={handleSaveOverview} className="space-y-4">
+                  <ApprovalBanner
+                    task={task}
+                    isManager={isAdmin}
+                    requesterName={members?.find((m) => m.user_id === task.approval_requested_by)?.full_name}
+                  />
                   <div>
                     <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
                       Título
@@ -624,6 +638,24 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
                       />
                     </div>
                   </div>
+
+                  {canWrite && (
+                    <label className="flex min-h-10 items-start gap-2.5 text-sm text-[var(--text-secondary)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 accent-[var(--accent-primary)]"
+                        checked={requiresApproval}
+                        disabled={!isAdmin && Boolean(task.requires_approval)}
+                        onChange={(e) => setRequiresApproval(e.target.checked)}
+                      />
+                      <span>
+                        <span className="font-medium text-[var(--text-primary)]">Exige aprovação do gestor</span>
+                        <span className="block text-xs text-[var(--text-muted)]">
+                          Ao concluir, a tarefa vai para revisão até um gestor aprovar.
+                        </span>
+                      </span>
+                    </label>
+                  )}
 
                   {canWrite ? (
                     <RecurrencePicker

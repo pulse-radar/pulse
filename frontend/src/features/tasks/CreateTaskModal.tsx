@@ -43,6 +43,7 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
   const projects = useProjects();
   const members = useOrganizationMembers();
   const [recurrence, setRecurrence] = useState<RecurrenceRule>(null);
+  const [requiresApproval, setRequiresApproval] = useState(false);
   const queryClient = useQueryClient();
   const canWrite = organization?.role !== "VIEWER";
   const taskTemplates = useTemplates("TASK", false, open && canWrite);
@@ -88,6 +89,7 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
         assignee_id: user?.id ?? "",
       });
       setRecurrence(null);
+      setRequiresApproval(false);
       setTemplateId(null);
       setRequestId(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()));
     }
@@ -111,6 +113,7 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
     if (picked && (!title || title === prevTitle)) setValue("title", picked.title);
     if (!picked && prevTitle && title === prevTitle) setValue("title", "");
     if (picked) setValue("priority", picked.priority);
+    setRequiresApproval(Boolean(picked?.requires_approval));
     setTemplateId(next);
   };
 
@@ -139,6 +142,7 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
       if (values.priority !== item.priority) patch.priority = values.priority as TaskPriority;
       if (values.status !== "TODO") patch.status = values.status as TaskStatus;
       if (recurrence) patch.recurrence = recurrence;
+      if (requiresApproval && !template.items[0].requires_approval) patch.requires_approval = true;
       if (Object.keys(patch).length) {
         try {
           await updateTask.mutateAsync({ taskId: task_id, payload: patch });
@@ -191,6 +195,7 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
         due_at: dueAtIso,
         assignee_id: values.assignee_id ? values.assignee_id : null,
         recurrence,
+        requires_approval: requiresApproval,
       },
       {
         onSuccess: (created) => {
@@ -362,6 +367,16 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
                 onChange={setRecurrence}
                 anchor={dueDateValue ? new Date(`${dueDateValue}T12:00:00`) : null}
               />
+
+              <label className="flex min-h-10 items-center gap-2.5 text-sm text-[var(--text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-[var(--accent-primary)]"
+                  checked={requiresApproval}
+                  onChange={(e) => setRequiresApproval(e.target.checked)}
+                />
+                Exige aprovação do gestor ao concluir
+              </label>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">

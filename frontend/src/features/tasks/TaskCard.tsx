@@ -5,11 +5,13 @@ import {
   FolderKanban,
   GitBranch,
   Lock,
+  Hourglass,
   Repeat,
   ShieldAlert,
 } from "lucide-react";
 import { motion } from "motion/react";
 
+import { wentToApproval } from "@/features/approvals/api";
 import { ApiError } from "@/shared/lib/api-client";
 import { cn } from "@/shared/lib/cn";
 import { DeadlineBadge, useToast, type DeadlineState, ProgressBar } from "@/shared/ui";
@@ -95,7 +97,11 @@ export function TaskCard({
     updateTask.mutate(
       { taskId: task.id, payload: { status: nextStatus, expected_version: task.version } },
       {
-        onSuccess: () => {
+        onSuccess: (updated) => {
+          if (wentToApproval(task, updated)) {
+            toast({ type: "success", title: "Enviada para aprovação do gestor", description: task.title });
+            return;
+          }
           toast({
             type: "success",
             title: nextStatus === "DONE" ? "Tarefa concluída" : "Tarefa reaberta",
@@ -213,6 +219,13 @@ export function TaskCard({
             >
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
               {formattedDue}
+            </span>
+          )}
+
+          {task.approval_status === "PENDING" && (
+            <span className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] bg-[var(--accent-primary-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent-primary)]">
+              <Hourglass className="h-3 w-3" aria-hidden="true" />
+              Aguardando aprovação
             </span>
           )}
 

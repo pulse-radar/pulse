@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Flame, Gauge, ListChecks, Table2, Timer, U
 import { useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 
+import { PendingApprovalsCard } from "@/features/approvals/PendingApprovalsCard";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useTeams } from "@/features/teams/api";
 import { apiRequest } from "@/shared/lib/api-client";
@@ -180,6 +181,8 @@ export function ManagerPage() {
             <Kpi icon={CheckCircle2} label="Concluídas (7 dias)" value={totals.done_7d} />
             <Kpi icon={Gauge} label="Pontualidade (30 dias)" value={totals.punctuality} suffix="%" hint="Entregues até o prazo" />
           </div>
+
+          <PendingApprovalsCard />
 
           <Card className="p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">

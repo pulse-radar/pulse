@@ -48,6 +48,9 @@ from app.schemas.task import (
     TaskUpdate,
 )
 
+# Who can approve tasks that require approval.
+APPROVER_ROLES = (MembershipRole.OWNER.value, MembershipRole.ADMIN.value)
+
 
 def enrich_task(
     task: Task,
@@ -118,6 +121,13 @@ def enrich_task(
         created_by=task.created_by,
         recurrence=getattr(task, "recurrence", None),
         recurrence_label=describe_recurrence(getattr(task, "recurrence", None)),
+        requires_approval=bool(getattr(task, "requires_approval", False)),
+        approval_status=getattr(task, "approval_status", None),
+        approval_note=getattr(task, "approval_note", None),
+        approval_requested_by=getattr(task, "approval_requested_by", None),
+        approval_requested_at=getattr(task, "approval_requested_at", None),
+        approval_decided_by=getattr(task, "approval_decided_by", None),
+        approval_decided_at=getattr(task, "approval_decided_at", None),
         created_at=task.created_at,
         updated_at=task.updated_at,
         deadline_state=deadline.state,
@@ -380,6 +390,7 @@ class TaskService:
             completed_at=completed_at,
             created_by=actor_id,
             recurrence=payload.recurrence,
+            requires_approval=payload.requires_approval,
         )
         if task.recurrence and task.due_at is None:
             task.due_at, task.due_has_time = self._first_due(task.recurrence)
@@ -429,6 +440,130 @@ class TaskService:
             action="TASK_CREATED",
             metadata_json={"title": task.title, "priority": task.priority},
         )
+        return await self.get_task(task.id)
+
+    # --- Manager approval ---
+    def _route_approval(
+        self, task: Task, target: TaskStatus, actor_id: UUID, actor_role: str
+    ) -> tuple[TaskStatus, str | None]:
+        """Where a status change really goes, given the approval rule. Returns (status, event)."""
+        if not task.requires_approval:
+            return target, None
+        now = datetime.now(UTC)
+        if actor_role in APPROVER_ROLES:
+            if target == TaskStatus.DONE:
+                was_pending = task.approval_status == "PENDING"
+                task.approval_status = "APPROVED"
+                task.approval_decided_by = actor_id
+                task.approval_decided_at = now
+                return target, "APPROVED" if was_pending else None
+            if task.approval_status == "PENDING" and target != TaskStatus.IN_REVIEW:
+                task.approval_status = None
+            return target, None
+        if target in (TaskStatus.DONE, TaskStatus.IN_REVIEW):
+            if task.approval_status == "PENDING":
+                return TaskStatus.IN_REVIEW, None
+            task.approval_status = "PENDING"
+            task.approval_requested_by = actor_id
+            task.approval_requested_at = now
+            task.approval_note = None
+            return TaskStatus.IN_REVIEW, "REQUESTED"
+        if task.approval_status == "PENDING":
+            task.approval_status = None
+        return target, None
+
+    async def _approvers(self, exclude: UUID | None) -> list[UUID]:
+        from app.models.organization import Membership
+
+        rows = await self.session.scalars(
+            select(Membership.user_id).where(
+                Membership.organization_id == self.organization_id,
+                Membership.role.in_(list(APPROVER_ROLES)),
+            )
+        )
+        return [u for u in rows if u != exclude]
+
+    async def _after_approval_event(self, task: Task, event: str, actor_id: UUID) -> None:
+        from app.services.notifications import NotificationService
+
+        notif = NotificationService(self.session, self.organization_id)
+        stamp = (task.approval_requested_at or datetime.now(UTC)).strftime("%Y%m%d%H%M%S")
+        if event == "REQUESTED":
+            await self.audit.record(
+                actor_id=actor_id, entity_type="TASK", entity_id=task.id, action="APPROVAL_REQUESTED",
+                metadata_json={"title": task.title},
+            )
+            for uid in await self._approvers(exclude=actor_id):
+                await notif.notify_user(
+                    user_id=uid,
+                    notification_type="APPROVAL_REQUESTED",
+                    title="Tarefa aguardando sua aprovação",
+                    message=f"\"{task.title}\" foi concluída e precisa da sua aprovação.",
+                    entity_type="TASK",
+                    entity_id=task.id,
+                    idempotency_key=f"approval_requested:{task.id}:{stamp}:{uid}",
+                )
+            return
+        approved = event == "APPROVED"
+        await self.audit.record(
+            actor_id=actor_id, entity_type="TASK", entity_id=task.id,
+            action="APPROVAL_APPROVED" if approved else "APPROVAL_REJECTED",
+            metadata_json={"title": task.title, "note": task.approval_note},
+        )
+        requester = task.approval_requested_by
+        if requester is not None and requester != actor_id:
+            await notif.notify_user(
+                user_id=requester,
+                notification_type="APPROVAL_APPROVED" if approved else "APPROVAL_REJECTED",
+                title="Tarefa aprovada ✅" if approved else "Tarefa devolvida para ajustes",
+                message=(
+                    f"\"{task.title}\" foi aprovada e concluída."
+                    if approved
+                    else f"\"{task.title}\" voltou para você: {task.approval_note or 'veja os comentários.'}"
+                ),
+                entity_type="TASK",
+                entity_id=task.id,
+                idempotency_key=f"approval_{event.lower()}:{task.id}:{stamp}",
+            )
+
+    async def list_pending_approvals(self) -> list[TaskResponse]:
+        tasks = list(
+            (
+                await self.session.scalars(
+                    select(Task)
+                    .where(Task.organization_id == self.organization_id, Task.approval_status == "PENDING")
+                    .order_by(Task.approval_requested_at.asc())
+                    .limit(100)
+                )
+            ).all()
+        )
+        return await self._enrich_many(tasks)
+
+    async def decide_approval(
+        self, task_id: UUID, approve: bool, note: str | None, actor_id: UUID, actor_role: str
+    ) -> TaskResponse:
+        if actor_role not in APPROVER_ROLES:
+            raise ForbiddenError(code="APPROVAL_MANAGERS_ONLY", message="Só gestores podem aprovar tarefas.")
+        task = await self.repo.get_by_id(task_id)
+        if task is None:
+            raise NotFoundError(code="TASK_NOT_FOUND", message="Task not found.")
+        if task.approval_status != "PENDING":
+            raise ConflictError(code="APPROVAL_NOT_PENDING", message="Esta tarefa não está aguardando aprovação.")
+        if approve:
+            return await self.update_task(task.id, TaskUpdate(status=TaskStatus.DONE), actor_id, actor_role)
+        text = (note or "").strip()
+        task.status = TaskStatus.IN_PROGRESS.value
+        task.completed_at = None
+        task.approval_status = "REJECTED"
+        task.approval_note = text or None
+        task.approval_decided_by = actor_id
+        task.approval_decided_at = datetime.now(UTC)
+        task.version += 1
+        await self.session.flush()
+        await self.reminders.sync_task_reminders(task)
+        if text:
+            await self.add_comment(task.id, TaskCommentCreate(content=f"↩️ Devolvida para ajustes: {text}"), actor_id)
+        await self._after_approval_event(task, "REJECTED", actor_id)
         return await self.get_task(task.id)
 
     async def update_task(
@@ -491,16 +626,28 @@ class TaskService:
             if task.due_at is None:
                 task.due_at, task.due_has_time = self._first_due(task.recurrence)
 
+        if payload.requires_approval is not None and payload.requires_approval != task.requires_approval:
+            if not payload.requires_approval and actor_role not in APPROVER_ROLES:
+                raise ForbiddenError(
+                    code="APPROVAL_MANAGERS_ONLY", message="Só gestores podem tirar a exigência de aprovação."
+                )
+            task.requires_approval = payload.requires_approval
+            if not task.requires_approval and task.approval_status == "PENDING":
+                task.approval_status = None
+
+        approval_event: str | None = None
         if payload.status is not None and payload.status.value != task.status:
             await self._check_dependency_block(
                 task, payload.status, payload.override_blocked, actor_role, actor_id
             )
-            task.status = payload.status.value
-            if payload.status == TaskStatus.DONE:
-                if task.completed_at is None:
-                    task.completed_at = datetime.now(UTC)
-            else:
-                task.completed_at = None
+            target, approval_event = self._route_approval(task, payload.status, actor_id, actor_role)
+            if target.value != task.status:
+                task.status = target.value
+                if target == TaskStatus.DONE:
+                    if task.completed_at is None:
+                        task.completed_at = datetime.now(UTC)
+                else:
+                    task.completed_at = None
 
         if payload.clear_assignee:
             await self.repo.set_primary_assignee(task.id, None)
@@ -514,6 +661,8 @@ class TaskService:
         await self.reminders.sync_task_reminders(task)
         if task.status == TaskStatus.DONE.value and old_status != TaskStatus.DONE.value:
             await self._spawn_next_occurrence(task, actor_id)
+        if approval_event:
+            await self._after_approval_event(task, approval_event, actor_id)
 
         from app.services.notifications import NotificationService
 
@@ -587,18 +736,21 @@ class TaskService:
             )
 
         old_status = task.status
+        approval_event: str | None = None
+        target_status = payload.status
         if payload.status.value != old_status:
             await self._check_dependency_block(
                 task, payload.status, payload.override_blocked, actor_role, actor_id
             )
+            target_status, approval_event = self._route_approval(task, payload.status, actor_id, actor_role)
 
-        target_col = await self.repo.list_column_tasks(payload.status.value)
+        target_col = await self.repo.list_column_tasks(target_status.value)
         target_col = [t for t in target_col if t.id != task.id]
         insert_idx = max(0, min(payload.position, len(target_col)))
         target_col.insert(insert_idx, task)
 
-        task.status = payload.status.value
-        if payload.status == TaskStatus.DONE:
+        task.status = target_status.value
+        if target_status == TaskStatus.DONE:
             if task.completed_at is None:
                 task.completed_at = datetime.now(UTC)
         else:
@@ -607,17 +759,19 @@ class TaskService:
         for idx, col_task in enumerate(target_col):
             col_task.position = idx
 
-        if old_status != payload.status.value:
+        if old_status != target_status.value:
             old_col = await self.repo.list_column_tasks(old_status)
             for idx, col_task in enumerate(t for t in old_col if t.id != task.id):
                 col_task.position = idx
 
         task.version += 1
         await self.session.flush()
-        if old_status != payload.status.value:
+        if old_status != target_status.value:
             await self.reminders.sync_task_reminders(task)
-            if payload.status == TaskStatus.DONE:
+            if target_status == TaskStatus.DONE:
                 await self._spawn_next_occurrence(task, actor_id)
+        if approval_event:
+            await self._after_approval_event(task, approval_event, actor_id)
         await self.audit.record(
             actor_id=actor_id,
             entity_type="TASK",
@@ -625,7 +779,7 @@ class TaskService:
             action="TASK_MOVED",
             metadata_json={
                 "from_status": old_status,
-                "to_status": payload.status.value,
+                "to_status": target_status.value,
                 "position": insert_idx,
             },
         )

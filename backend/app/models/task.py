@@ -62,6 +62,18 @@ class Task(UUIDMixin, TenantMixin, TimestampMixin, Base):
     recurrence_next_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True
     )
+    # Manager approval: completing it (by a non-manager) sends it to IN_REVIEW, pending approval.
+    requires_approval: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    approval_status: Mapped[str | None] = mapped_column(String(16), nullable=True)  # PENDING | APPROVED | REJECTED
+    approval_note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    approval_requested_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approval_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approval_decided_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approval_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class TaskAssignee(UUIDMixin, TenantMixin, TimestampMixin, Base):

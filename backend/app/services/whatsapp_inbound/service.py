@@ -405,9 +405,13 @@ class WhatsAppInboundService:
         role = await self.session.scalar(
             select(Membership.role).where(Membership.user_id == user.id, Membership.organization_id == org_id)
         )
-        await TaskService(self.session, org_id, timezone_name=str(tz)).update_task(
+        updated = await TaskService(self.session, org_id, timezone_name=str(tz)).update_task(
             task.id, TaskUpdate(status=TaskStatus.DONE), actor_id=user.id, actor_role=role or "MEMBER"
         )
+        if updated.approval_status == "PENDING":
+            return InboundResult(
+                f"📨 *{task.title}* foi enviada para aprovação do gestor. Aviso você quando for aprovada.", "DONE", task.id
+            )
         return InboundResult(f"✅ Concluída: *{task.title}*. Bom trabalho! 🎉", "DONE", task.id)
 
     async def _today(self, user: User, org_id: UUID, tz, now: datetime) -> InboundResult:

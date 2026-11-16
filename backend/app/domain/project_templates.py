@@ -119,7 +119,8 @@ BUILTIN_TASK_TEMPLATES: list[dict] = [
         "items": [
             {"title": "Pagamento de fornecedor", "offset_days": 1, "priority": "HIGH",
              "checklist": ["Conferir nota fiscal", "Aprovação do gestor", "Efetuar pagamento", "Anexar comprovante"],
-             "required_checklist": ["Aprovação do gestor", "Anexar comprovante"]},
+             "required_checklist": ["Aprovação do gestor", "Anexar comprovante"],
+             "requires_approval": True},
         ],
     },
 ]

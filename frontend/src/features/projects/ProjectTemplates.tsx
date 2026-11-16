@@ -17,6 +17,7 @@ export interface TemplateItem {
   checklist: string[];
   required_checklist?: string[];
   labels?: string[];
+  requires_approval?: boolean;
 }
 
 export type TemplateKind = "PROJECT" | "TASK";
