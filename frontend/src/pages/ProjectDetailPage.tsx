@@ -6,6 +6,7 @@ import {
   FileUp,
   FolderKanban,
   LayoutGrid,
+  LayoutTemplate,
   List,
   Plus,
   Users,
@@ -14,18 +15,22 @@ import { useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
+import { useSaveAsTemplate } from "@/features/projects/ProjectTemplates";
 import { useProject, useTasks } from "@/features/tasks/api";
 import { KanbanBoard } from "@/features/tasks/KanbanBoard";
 import { TaskCard } from "@/features/tasks/TaskCard";
 import { TaskDetailDrawer } from "@/features/tasks/TaskDetailDrawer";
 import type { TaskItem } from "@/features/tasks/types";
-import { Button, Card, EmptyState, Skeleton } from "@/shared/ui";
+import { Button, Card, EmptyState, Skeleton, useToast } from "@/shared/ui";
 
 export function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const { organization } = useAuth();
   const canWrite = (organization?.role ?? "MEMBER") !== "VIEWER";
+  const isAdmin = organization?.role === "OWNER" || organization?.role === "ADMIN";
+  const saveTemplate = useSaveAsTemplate();
+  const { toast } = useToast();
   const { openCreateTask } = useOutletContext<{ openCreateTask: () => void }>();
 
   const projectQuery = useProject(projectId);
@@ -119,6 +124,26 @@ export function ProjectDetailPage() {
 
           {canWrite && (
             <>
+              {isAdmin && (
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={saveTemplate.isPending}
+                onClick={() =>
+                  saveTemplate.mutate(
+                    { project_id: project.id },
+                    {
+                      onSuccess: (t) => toast({ type: "success", title: "Modelo salvo", description: `"${t.name}" com ${t.items.length} tarefas` }),
+                      onError: (err) =>
+                        toast({ type: "error", title: "Não foi possível salvar", description: err instanceof Error ? err.message : "Tente novamente." }),
+                    },
+                  )
+                }
+              >
+                <LayoutTemplate className="h-4 w-4" />
+                Salvar como modelo
+              </Button>
+              )}
               <Button variant="secondary" size="sm" onClick={() => navigate(`/import?project_id=${project.id}`)}>
                 <FileUp className="h-4 w-4" />
                 Importar tarefas

@@ -14,6 +14,7 @@ from app.models.notification import (
 )
 from app.models.organization import Membership, Organization
 from app.models.project import Project, ProjectMember, ProjectTeam
+from app.models.project_template import ProjectTemplate
 from app.models.task import (
     Task,
     TaskAssignee,
@@ -42,6 +43,7 @@ __all__ = [
     "Project",
     "ProjectMember",
     "ProjectTeam",
+    "ProjectTemplate",
     "Task",
     "TaskAssignee",
     "TaskChecklist",

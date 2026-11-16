@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 
 import { useAuth } from "@/features/auth/AuthProvider";
+import { TemplateProjectForm } from "@/features/projects/ProjectTemplates";
 import { useCreateProject, useProjects } from "@/features/tasks/api";
 import { useTeams } from "@/features/teams/api";
 import { ApiError } from "@/shared/lib/api-client";
@@ -30,6 +31,7 @@ export function ProjectsPage() {
   const teams = useTeams();
   const createProject = useCreateProject();
   const [showForm, setShowForm] = useState(false);
+  const [mode, setMode] = useState<"blank" | "template">("template");
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
 
   const {
@@ -101,6 +103,30 @@ export function ProjectsPage() {
 
       {showForm && canManageProjects && (
         <Card className="p-5">
+          <div role="tablist" aria-label="Como criar o projeto" className="mb-5 inline-flex rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1">
+            {([
+              ["template", "A partir de um modelo"],
+              ["blank", "Em branco"],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={mode === value}
+                onClick={() => setMode(value)}
+                className={`rounded-[var(--radius-xs)] px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                  mode === value
+                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {mode === "template" ? (
+            <TemplateProjectForm onCancel={() => setShowForm(false)} />
+          ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
@@ -180,6 +206,7 @@ export function ProjectsPage() {
               </Button>
             </div>
           </form>
+          )}
         </Card>
       )}
 
