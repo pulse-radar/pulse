@@ -18,6 +18,7 @@ import {
   Settings,
   Users,
   X,
+  ScrollText,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -42,6 +43,7 @@ interface NavItem {
 
 const SETTINGS_ITEM: NavItem = { to: "/settings", label: "Configurações", icon: Settings };
 const MANAGER_ITEM: NavItem = { to: "/manager", label: "Painel do gestor", icon: Gauge };
+const AUDIT_ITEM: NavItem = { to: "/audit", label: "Auditoria", icon: ScrollText };
 const PROFILE_ITEM: NavItem = { to: "/profile", label: "Meu perfil", icon: UserRound };
 
 const NAV_ITEMS: NavItem[] = [
@@ -96,6 +98,10 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   "/settings": {
     title: "Configurações",
     subtitle: "Administração do espaço de trabalho, WhatsApp e grupos",
+  },
+  "/audit": {
+    title: "Auditoria",
+    subtitle: "Quem fez o quê e quando no espaço de trabalho",
   },
   "/manager": {
     title: "Painel do gestor",
@@ -311,6 +317,7 @@ export function AppShell() {
                 </p>
               )}
               <SideLink item={MANAGER_ITEM} collapsed={sidebarCollapsed} layoutGroup="sidebar-active" />
+              <SideLink item={AUDIT_ITEM} collapsed={sidebarCollapsed} layoutGroup="sidebar-active" />
               <SideLink item={SETTINGS_ITEM} collapsed={sidebarCollapsed} layoutGroup="sidebar-active" />
             </>
           )}
@@ -480,6 +487,7 @@ export function AppShell() {
                 ))}
                 <SideLink item={PROFILE_ITEM} collapsed={false} layoutGroup="drawer-active" />
                 {isAdmin && <SideLink item={MANAGER_ITEM} collapsed={false} layoutGroup="drawer-active" />}
+                {isAdmin && <SideLink item={AUDIT_ITEM} collapsed={false} layoutGroup="drawer-active" />}
                 {isAdmin && <SideLink item={SETTINGS_ITEM} collapsed={false} layoutGroup="drawer-active" />}
               </div>
 

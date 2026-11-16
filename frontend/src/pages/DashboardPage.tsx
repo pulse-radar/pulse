@@ -19,6 +19,7 @@ import {
 import { motion, type Variants } from "motion/react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 
+import { actionLabel } from "@/features/audit/labels";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useDashboardSummary, type ActivityItem } from "@/features/dashboard/api";
 import { TaskCard } from "@/features/tasks/TaskCard";
@@ -36,28 +37,8 @@ const STATUS_META: Record<TaskStatus, { label: string; color: string }> = {
   CANCELLED: { label: "Cancelada", color: "var(--border-strong)" },
 };
 
-const ACTIVITY_LABELS: Record<string, string> = {
-  TASK_CREATED: "criou a tarefa",
-  TASK_UPDATED: "atualizou a tarefa",
-  TASK_DELETED: "removeu uma tarefa",
-  TASK_IMPORTED: "importou a tarefa",
-  TASK_COMPLETED: "concluiu a tarefa",
-  PROJECT_CREATED: "criou o projeto",
-  PROJECT_UPDATED: "atualizou o projeto",
-  CHECKLIST_ITEM_ADDED: "adicionou um item de checklist",
-  CHECKLIST_ITEM_UPDATED: "atualizou um item de checklist",
-  CHECKLIST_ITEM_REMOVED: "removeu um item de checklist",
-  DEPENDENCY_ADDED: "vinculou uma dependência",
-  DEPENDENCY_REMOVED: "removeu uma dependência",
-  COMMENT_ADDED: "comentou em uma tarefa",
-  IMPORT_CREATED: "iniciou uma importação",
-  IMPORT_ANALYZED: "analisou uma importação",
-  IMPORT_CONFIRMED: "concluiu uma importação",
-  IMPORT_CANCELLED: "cancelou uma importação",
-};
-
 export function activityLabel(act: Pick<ActivityItem, "action">): string {
-  return ACTIVITY_LABELS[act.action] ?? act.action.toLowerCase().replace(/_/g, " ");
+  return actionLabel(act.action);
 }
 
 export function greeting(date = new Date()): string {

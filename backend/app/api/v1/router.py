@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.attachments import router as attachments_router
+from app.api.v1.audit import router as audit_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.calendar import router as calendar_router
 from app.api.v1.dashboard import router as dashboard_router
@@ -36,3 +37,4 @@ api_v1_router.include_router(project_templates_router)
 api_v1_router.include_router(weekly_report_router)
 api_v1_router.include_router(search_router)
 api_v1_router.include_router(attachments_router)
+api_v1_router.include_router(audit_router)

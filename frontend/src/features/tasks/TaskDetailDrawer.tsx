@@ -22,6 +22,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AttachmentsPanel, type Attachment } from "@/features/attachments/AttachmentsPanel";
 import { CommentFilePicker, CommentFiles, uploadCommentFiles } from "@/features/attachments/CommentAttachments";
+import { actionLabel } from "@/features/audit/labels";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useSaveTaskAsTemplate } from "@/features/projects/ProjectTemplates";
 import { useTeams } from "@/features/teams/api";
@@ -74,22 +75,6 @@ function formatDateTime(iso: string): string {
     minute: "2-digit",
   }).format(new Date(iso));
 }
-
-const ACTION_LABELS: Record<string, string> = {
-  TASK_CREATED: "criou a tarefa",
-  TASK_UPDATED: "atualizou a tarefa",
-  TASK_MOVED: "moveu a tarefa no Kanban",
-  TASK_PARTICIPANTS_UPDATED: "atualizou os participantes",
-  TASK_LABEL_ADDED: "adicionou uma etiqueta",
-  TASK_LABEL_REMOVED: "removeu uma etiqueta",
-  CHECKLIST_ITEM_ADDED: "adicionou item no checklist",
-  CHECKLIST_ITEM_UPDATED: "atualizou item do checklist",
-  CHECKLIST_ITEM_DELETED: "removeu item do checklist",
-  DEPENDENCY_ADDED: "adicionou uma dependência",
-  DEPENDENCY_REMOVED: "removeu uma dependência",
-  DEPENDENCY_BLOCK_OVERRIDDEN: "ignorou bloqueio de dependência",
-  COMMENT_ADDED: "comentou na tarefa",
-};
 
 export interface TaskDetailDrawerProps {
   task: TaskItem | null;
@@ -1188,7 +1173,7 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
                       <div className="min-w-0 flex-1">
                         <p className="text-[var(--text-primary)]">
                           <span className="font-semibold">{act.actor_name ?? "Sistema"}</span>{" "}
-                          {ACTION_LABELS[act.action] ?? act.action}
+                          {actionLabel(act.action)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                           {formatDateTime(act.created_at)}
