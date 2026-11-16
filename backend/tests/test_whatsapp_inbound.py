@@ -159,9 +159,12 @@ async def test_feito_completes_tasks(client: AsyncClient, db_session: AsyncSessi
     tokens = await _verified_admin(client, gateway, "feito@pulse.dev")
     uid = tokens["user"]["id"]
     h = _h(tokens)
-    now = datetime.now(UTC)
-    a = (await client.post("/api/v1/tasks", json={"title": "Pagar fornecedor", "due_at": (now + timedelta(hours=3)).isoformat(), "assignee_id": uid}, headers=h)).json()
-    b = (await client.post("/api/v1/tasks", json={"title": "Enviar nota fiscal", "due_at": (now + timedelta(hours=4)).isoformat(), "assignee_id": uid}, headers=h)).json()
+    # Fixed local times on a fixed day: the test must not depend on the hour it runs.
+    day = (datetime.now(SP) + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
+    now = day.replace(hour=8).astimezone(UTC)
+    due_a, due_b = day.replace(hour=15), day.replace(hour=16)
+    a = (await client.post("/api/v1/tasks", json={"title": "Pagar fornecedor", "due_at": due_a.isoformat(), "assignee_id": uid}, headers=h)).json()
+    b = (await client.post("/api/v1/tasks", json={"title": "Enviar nota fiscal", "due_at": due_b.isoformat(), "assignee_id": uid}, headers=h)).json()
     svc = WhatsAppInboundService(db_session, "https://pulse.test")
 
     nothing = await svc.handle(phone="5511987654321", message_id="d0", text="feito", now=now)
@@ -176,10 +179,10 @@ async def test_feito_completes_tasks(client: AsyncClient, db_session: AsyncSessi
 
     # Reminder sent over WhatsApp -> plain "feito" (or quoting it) completes that task
     gateway.sent.clear()
-    await process_due_reminders(db_session, now=now + timedelta(hours=2, minutes=30))
+    await process_due_reminders(db_session, now=day.replace(hour=9, minute=30).astimezone(UTC))
     await process_whatsapp_deliveries(db_session, gateway, frontend_url="x", limit=50)
     assert any("Pagar fornecedor" in t for _, t in gateway.sent)
-    done1 = await svc.handle(phone="5511987654321", message_id="d3", text="feito", now=datetime.now(UTC), quoted_id="m1")
+    done1 = await svc.handle(phone="5511987654321", message_id="d3", text="feito", now=now, quoted_id="m1")
     assert "Pagar fornecedor" in done1.reply
     assert (await db_session.get(Task, UUID(a["id"]))).status == "DONE"
     again = await svc.handle(phone="5511987654321", message_id="d4", text="feito 1", now=now)
