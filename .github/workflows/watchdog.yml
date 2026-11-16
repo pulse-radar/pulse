@@ -1,0 +1,80 @@
+name: Vigia de produção
+
+# Every 20 minutes: is the API up, and are the API (Render) and the site (Cloudflare) on the
+# latest commit of main? If not, this run fails and GitHub e-mails you — it works even when
+# PULSE itself is down. Nothing here needs secrets.
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: true
+
+env:
+  API_URL: https://pulse-api-l5s7.onrender.com
+  SITE_URL: https://pulse.vhugo4321.workers.dev
+  # How long a new commit may take to be published before we complain.
+  GRACE_MINUTES: "40"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: API responde?
+        id: api
+        run: |
+          for i in 1 2 3 4; do
+            body=$(curl -fsS -m 60 "$API_URL/health" || true)
+            if echo "$body" | grep -q '"status":"ok"'; then
+              version=$(echo "$body" | sed -n 's/.*"version":"\([0-9a-f]*\)".*/\1/p')
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              echo "API ok (versão $version)"
+              exit 0
+            fi
+            echo "Tentativa $i sem resposta, aguardando..."; sleep 30
+          done
+          echo "::error title=API fora do ar::$API_URL/health não respondeu em 4 tentativas. Veja os eventos/logs no painel do Render."
+          exit 1
+
+      - name: Site responde?
+        id: site
+        run: |
+          build=$(curl -fsS -m 30 "$SITE_URL/" | sed -n 's/.*name="pulse-build" content="\([0-9a-f]*\)".*/\1/p' | head -c 7)
+          if [ -z "$build" ]; then
+            echo "::error title=Site fora do ar::$SITE_URL não respondeu ou não tem a marca de versão."
+            exit 1
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Site ok (versão $build)"
+
+      - name: Os dois estão na última versão?
+        env:
+          API_VERSION: ${{ steps.api.outputs.version }}
+          SITE_VERSION: ${{ steps.site.outputs.build }}
+        run: |
+          head=$(git rev-parse --short=7 HEAD)
+          age=$(( ( $(date +%s) - $(git log -1 --format=%ct HEAD) ) / 60 ))
+          echo "Último commit: $head (há $age min) | API: $API_VERSION | site: $SITE_VERSION"
+          if [ "$age" -lt "$GRACE_MINUTES" ]; then
+            echo "Commit recente: aguardando a publicação."; exit 0
+          fi
+          failed=0
+          if [ "$API_VERSION" != "$head" ]; then
+            echo "::error title=Render não publicou::A API está na versão $API_VERSION, mas o último commit é $head (há $age min). Render → pulse-api → Manual Deploy → Deploy latest commit."
+            failed=1
+          fi
+          if [ "$SITE_VERSION" != "$head" ]; then
+            echo "::error title=Site não publicou::O site está na versão $SITE_VERSION, mas o último commit é $head (há $age min). Confira o build no Cloudflare (Workers → pulse)."
+            failed=1
+          fi
+          exit $failed

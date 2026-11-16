@@ -109,6 +109,13 @@ async def run_tick(budget_seconds: float = 25.0) -> dict:
         except Exception:  # noqa: BLE001
             logger.exception("Tick: import batch failed")
             result["imports"] = "error"
+        try:
+            from app.services.deploy_watch import run_deploy_watch
+
+            result["deploy_watch"] = await run_deploy_watch()
+        except Exception:  # noqa: BLE001
+            logger.exception("Tick: deploy watch failed")
+            result["deploy_watch"] = "error"
         if time.monotonic() - _last_purge > PURGE_INTERVAL_SECONDS:
             try:
                 result["retention"] = await import_worker.run_retention_once()
