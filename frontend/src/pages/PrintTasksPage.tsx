@@ -89,7 +89,8 @@ export function PrintTasksPage() {
           <h2 className="mb-1.5 text-sm font-bold uppercase tracking-wide text-neutral-600">
             {STATUS[status]} ({list.length})
           </h2>
-          <table className="w-full border-collapse">
+          <div className="overflow-x-auto print:overflow-visible">
+          <table className="w-full min-w-[560px] border-collapse print:min-w-0">
             <thead>
               <tr className="border-b border-neutral-300 text-left text-[11px] uppercase text-neutral-500">
                 <th className="py-1 pr-2">Tarefa</th>
@@ -119,6 +120,7 @@ export function PrintTasksPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       ))}
       {(tasks.data?.total ?? 0) > 200 && (
