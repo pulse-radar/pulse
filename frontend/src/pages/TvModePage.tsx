@@ -84,6 +84,15 @@ const WEEKDAY = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeri
 const TIME = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const SHORT = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
 
+/** Card grid that fills the screen for any amount of cards (1 big hero card ... 3x2). */
+function gridFor(count: number): string {
+  if (count <= 1) return "grid-cols-1 grid-rows-1 mx-auto w-full max-w-[62vw]";
+  if (count === 2) return "grid-cols-2 grid-rows-1";
+  if (count === 3) return "grid-cols-3 grid-rows-1";
+  if (count === 4) return "grid-cols-2 grid-rows-2";
+  return "grid-cols-3 grid-rows-2";
+}
+
 const capitalizeFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function dueLabel(task: TaskItem, scene: SceneKey): string {
@@ -125,18 +134,47 @@ function useWakeLock() {
   }, []);
 }
 
-function TaskTile({ task, scene, avatar, index }: { task: TaskItem; scene: SceneKey; avatar?: string | null; index: number }) {
+function TaskTile({
+  task,
+  scene,
+  avatar,
+  index,
+  hero = false,
+}: {
+  task: TaskItem;
+  scene: SceneKey;
+  avatar?: string | null;
+  index: number;
+  hero?: boolean;
+}) {
   const meta = SCENES[scene];
   const reduce = useReducedMotion();
   return (
     <motion.article
       layout
       initial={reduce ? false : { opacity: 0, y: 28, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
+      animate={reduce ? { opacity: 1 } : { opacity: 1, y: [0, -7, 0], scale: 1 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, y: -20, scale: 0.97 }}
-      transition={{ duration: 0.55, delay: reduce ? 0 : index * 0.07, ease: [0.22, 1, 0.36, 1] }}
-      className={cn("relative flex min-h-0 flex-col justify-between overflow-hidden rounded-3xl border bg-white/[0.04] p-[2.2vh] backdrop-blur-md", meta.glow)}
+      transition={{
+        opacity: { duration: 0.55, delay: reduce ? 0 : index * 0.08 },
+        scale: { duration: 0.55, delay: reduce ? 0 : index * 0.08, ease: [0.22, 1, 0.36, 1] },
+        // gentle idle float so the screen never looks frozen
+        y: { duration: 5 + (index % 3), delay: index * 0.4, repeat: Infinity, ease: "easeInOut" },
+      }}
+      className={cn(
+        "relative flex min-h-0 flex-col justify-between overflow-hidden rounded-3xl border bg-white/[0.04] backdrop-blur-md",
+        hero ? "p-[3.6vh]" : "p-[2.2vh]",
+        meta.glow,
+      )}
     >
+      {!reduce && (
+        <motion.span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/[0.06] to-transparent"
+          animate={{ left: ["-35%", "135%"] }}
+          transition={{ duration: 2.4, delay: 1.2 + index * 0.35, repeat: Infinity, repeatDelay: 7, ease: "easeInOut" }}
+        />
+      )}
       {task.project && (
         <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5" style={{ backgroundColor: task.project.color }} />
       )}
@@ -149,12 +187,16 @@ function TaskTile({ task, scene, avatar, index }: { task: TaskItem; scene: Scene
             </span>
           )}
         </div>
-        <h3 className="mt-[1vh] line-clamp-2 text-[2.9vh] font-bold leading-tight text-white">{task.title}</h3>
-        {task.project && <p className="mt-[0.6vh] truncate text-[1.6vh] text-slate-400">{task.project.name}</p>}
+        <h3 className={cn("mt-[1vh] line-clamp-3 font-bold leading-tight text-white", hero ? "text-[5vh]" : "text-[2.9vh]")}>
+          {task.title}
+        </h3>
+        {task.project && (
+          <p className={cn("mt-[0.6vh] truncate text-slate-400", hero ? "text-[2.4vh]" : "text-[1.6vh]")}>{task.project.name}</p>
+        )}
       </div>
       <div className="mt-[1.6vh] flex items-center gap-3">
-        <UserAvatar name={task.assignee?.full_name ?? "?"} url={avatar} size={40} />
-        <span className="truncate text-[1.9vh] font-medium text-slate-200">{task.assignee?.full_name ?? "Sem responsável"}</span>
+        <UserAvatar name={task.assignee?.full_name ?? "?"} url={avatar} size={hero ? 64 : 40} />
+        <span className={cn("truncate font-medium text-slate-200", hero ? "text-[2.8vh]" : "text-[1.9vh]")}>{task.assignee?.full_name ?? "Sem responsável"}</span>
         {task.risk_level === "HIGH" || task.risk_level === "CRITICAL" ? (
           <span className="ml-auto inline-flex items-center gap-1 text-[1.5vh] font-semibold text-amber-200">
             <ShieldAlert className="h-[1.8vh] w-[1.8vh]" aria-hidden="true" />
@@ -215,19 +257,21 @@ export function TvModePage() {
     return out;
   }, [buckets, digest.data]);
 
-  const [index, setIndex] = useState(0);
+  // `cycle` always advances (even with a single page) so each scene replays its entrance.
+  const [cycle, setCycle] = useState(0);
   const [paused, setPaused] = useState(false);
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
-  const current = pages.length ? pages[index % pages.length] : null;
+  const index = pages.length ? ((cycle % pages.length) + pages.length) % pages.length : 0;
+  const current = pages.length ? pages[index] : null;
 
-  const next = useCallback(() => setIndex((i) => (pages.length ? (i + 1) % pages.length : 0)), [pages.length]);
-  const prev = useCallback(() => setIndex((i) => (pages.length ? (i - 1 + pages.length) % pages.length : 0)), [pages.length]);
+  const next = useCallback(() => setCycle((c) => c + 1), []);
+  const prev = useCallback(() => setCycle((c) => c - 1), []);
 
   useEffect(() => {
-    if (paused || pages.length <= 1) return;
+    if (paused) return;
     const id = window.setTimeout(next, SCENE_MS);
     return () => window.clearTimeout(id);
-  }, [index, paused, pages.length, next]);
+  }, [cycle, paused, next]);
 
   const exit = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
@@ -258,8 +302,7 @@ export function TvModePage() {
     };
   }, [exit, next, prev, toggleFullscreen]);
 
-  const d = digest.data;
-  const ticker = d ? [...d.overdue, ...d.due_today] : [];
+  const ticker = [...buckets.overdue, ...buckets.today, ...buckets.d1, ...buckets.d3, ...buckets.d5, ...buckets.d7];
   const meta = current ? SCENES[current.scene] : SCENES.today;
   const SceneIcon = meta.icon;
   const kpis = [
@@ -328,7 +371,7 @@ export function TvModePage() {
         <div className="flex items-center justify-between">
           <AnimatePresence mode="wait">
             <motion.h2
-              key={current ? `${current.scene}-${current.page}` : "loading"}
+              key={current ? `${current.scene}-${current.page}-${cycle}` : "loading"}
               initial={reduce ? false : { opacity: 0, x: -24 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 24 }}
@@ -367,10 +410,17 @@ export function TvModePage() {
               Nada atrasado nem vencendo nos próximos 7 dias. ✨
             </motion.p>
           ) : (
-            <div className="grid h-full grid-cols-3 grid-rows-2 gap-[1.5vw]">
+            <div className={cn("grid h-full gap-[1.5vw]", gridFor(current?.items.length ?? 0))}>
               <AnimatePresence mode="popLayout">
                 {current?.items.map((t, i) => (
-                  <TaskTile key={`${current.scene}-${current.page}-${t.id}`} task={t} scene={current.scene} avatar={t.assignee ? avatars.get(t.assignee.id) : null} index={i} />
+                  <TaskTile
+                    key={`${cycle}-${current.scene}-${current.page}-${t.id}`}
+                    task={t}
+                    scene={current.scene}
+                    avatar={t.assignee ? avatars.get(t.assignee.id) : null}
+                    index={i}
+                    hero={current.items.length === 1}
+                  />
                 ))}
               </AnimatePresence>
             </div>
@@ -378,10 +428,10 @@ export function TvModePage() {
         </div>
 
         {/* scene timer */}
-        {!paused && pages.length > 1 && (
+        {!paused && pages.length > 0 && (
           <div className="mt-[2vh] h-1 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
             <motion.div
-              key={index}
+              key={cycle}
               className={cn("h-full", meta.bar)}
               initial={{ width: "0%" }}
               animate={{ width: "100%" }}
@@ -401,8 +451,16 @@ export function TvModePage() {
           >
             {ticker.map((t) => (
               <span key={t.id} className="inline-flex items-center gap-2">
-                <span className={t.deadline_state === "OVERDUE" ? "text-rose-300" : "text-amber-300"}>●</span>
-                {t.due_at && t.due_has_time ? <strong className="font-mono">{TIME.format(new Date(t.due_at))}</strong> : null}
+                <span className={t.deadline_state === "OVERDUE" ? "text-rose-300" : buckets.today.includes(t) ? "text-amber-300" : "text-cyan-300"}>●</span>
+                {t.due_at ? (
+                  <strong className="font-mono">
+                    {buckets.overdue.includes(t) || buckets.today.includes(t)
+                      ? t.due_has_time
+                        ? TIME.format(new Date(t.due_at))
+                        : "hoje"
+                      : SHORT.format(new Date(t.due_at)).replace(".", "")}
+                  </strong>
+                ) : null}
                 {t.title}
                 {t.assignee && <span className="text-slate-500">— {t.assignee.full_name.split(" ")[0]}</span>}
               </span>
