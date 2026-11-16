@@ -48,7 +48,7 @@ async def list_tasks(
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskListResponse:
     effective_assignee = auth.user.id if assigned_to_me else assignee_id
-    return await TaskService(session, auth.organization.id).list_tasks(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).list_tasks(
         status=status_filter,
         priority=priority,
         project_id=project_id,
@@ -67,7 +67,7 @@ async def create_task(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskResponse:
-    return await TaskService(session, auth.organization.id).create_task(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).create_task(
         payload=payload,
         actor_id=auth.user.id,
     )
@@ -79,7 +79,7 @@ async def get_task(
     auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskResponse:
-    return await TaskService(session, auth.organization.id).get_task(task_id)
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).get_task(task_id)
 
 
 @router.patch("/{task_id}", response_model=TaskResponse)
@@ -89,7 +89,7 @@ async def update_task(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskResponse:
-    return await TaskService(session, auth.organization.id).update_task(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).update_task(
         task_id=task_id,
         payload=payload,
         actor_id=auth.user.id,
@@ -104,7 +104,7 @@ async def move_task(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskResponse:
-    return await TaskService(session, auth.organization.id).move_task(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).move_task(
         task_id=task_id,
         payload=payload,
         actor_id=auth.user.id,
@@ -119,7 +119,7 @@ async def set_task_participants(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskResponse:
-    return await TaskService(session, auth.organization.id).set_participants(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).set_participants(
         task_id=task_id,
         participant_ids=payload.participant_ids,
         actor_id=auth.user.id,
@@ -132,7 +132,7 @@ async def delete_task(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    await TaskService(session, auth.organization.id).delete_task(
+    await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).delete_task(
         task_id=task_id,
         actor_id=auth.user.id,
         actor_role=auth.role,
@@ -182,7 +182,7 @@ async def list_checklist(
     auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[ChecklistItemResponse]:
-    return await TaskService(session, auth.organization.id).list_checklist(task_id)
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).list_checklist(task_id)
 
 
 @router.post(
@@ -196,7 +196,7 @@ async def add_checklist_item(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> ChecklistItemResponse:
-    return await TaskService(session, auth.organization.id).add_checklist_item(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).add_checklist_item(
         task_id=task_id,
         payload=payload,
         actor_id=auth.user.id,
@@ -210,7 +210,7 @@ async def reorder_checklist(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[ChecklistItemResponse]:
-    return await TaskService(session, auth.organization.id).reorder_checklist(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).reorder_checklist(
         task_id=task_id,
         item_ids=payload.item_ids,
     )
@@ -224,7 +224,7 @@ async def update_checklist_item(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> ChecklistItemResponse:
-    return await TaskService(session, auth.organization.id).update_checklist_item(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).update_checklist_item(
         task_id=task_id,
         item_id=item_id,
         payload=payload,
@@ -239,7 +239,7 @@ async def delete_checklist_item(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    await TaskService(session, auth.organization.id).delete_checklist_item(
+    await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).delete_checklist_item(
         task_id=task_id,
         item_id=item_id,
         actor_id=auth.user.id,
@@ -256,7 +256,7 @@ async def list_dependencies(
     auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskDependenciesResponse:
-    return await TaskService(session, auth.organization.id).list_dependencies(task_id)
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).list_dependencies(task_id)
 
 
 @router.post(
@@ -270,7 +270,7 @@ async def add_dependency(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskDependenciesResponse:
-    return await TaskService(session, auth.organization.id).add_dependency(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).add_dependency(
         task_id=task_id,
         depends_on_task_id=payload.depends_on_task_id,
         actor_id=auth.user.id,
@@ -284,7 +284,7 @@ async def remove_dependency(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    await TaskService(session, auth.organization.id).remove_dependency(
+    await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).remove_dependency(
         task_id=task_id,
         dependency_id=dependency_id,
         actor_id=auth.user.id,
@@ -301,7 +301,7 @@ async def list_comments(
     auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[TaskCommentResponse]:
-    return await TaskService(session, auth.organization.id).list_comments(task_id)
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).list_comments(task_id)
 
 
 @router.post(
@@ -315,7 +315,7 @@ async def add_comment(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskCommentResponse:
-    return await TaskService(session, auth.organization.id).add_comment(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).add_comment(
         task_id=task_id,
         payload=payload,
         actor_id=auth.user.id,
@@ -330,7 +330,7 @@ async def update_comment(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> TaskCommentResponse:
-    return await TaskService(session, auth.organization.id).update_comment(
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).update_comment(
         task_id=task_id,
         comment_id=comment_id,
         payload=payload,
@@ -345,7 +345,7 @@ async def delete_comment(
     auth: AuthContext = Depends(require_roles(*WRITE_ROLES)),
     session: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    await TaskService(session, auth.organization.id).delete_comment(
+    await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).delete_comment(
         task_id=task_id,
         comment_id=comment_id,
         actor_id=auth.user.id,
@@ -363,5 +363,5 @@ async def list_activities(
     auth: AuthContext = Depends(get_current_auth),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[TaskActivityResponse]:
-    return await TaskService(session, auth.organization.id).list_activities(task_id)
+    return await TaskService(session, auth.organization.id, timezone_name=auth.user.timezone).list_activities(task_id)
 

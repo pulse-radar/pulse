@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, PulseError
-from app.domain.deadline import TaskDeadlineService, resolve_zoneinfo
+from app.domain.deadline import DEFAULT_TIMEZONE, TaskDeadlineService, resolve_zoneinfo
 from app.domain.enums import MembershipRole, TaskPriority, TaskStatus
 from app.domain.recurrence import describe as describe_recurrence
 from app.domain.recurrence import first_occurrence, next_occurrence
@@ -57,7 +57,7 @@ def enrich_task(
     checklist_counts_map: dict[UUID, tuple[int, int]] | None = None,
     dependency_stats_map: dict[UUID, tuple[int, int, int]] | None = None,
     now: datetime | None = None,
-    timezone_name: str = "UTC",
+    timezone_name: str = DEFAULT_TIMEZONE,
 ) -> TaskResponse:
     status_enum = TaskStatus(task.status)
     priority_enum = TaskPriority(task.priority)
@@ -168,7 +168,7 @@ class TaskService:
         self,
         session: AsyncSession,
         organization_id: UUID,
-        timezone_name: str = "UTC",
+        timezone_name: str = DEFAULT_TIMEZONE,
     ) -> None:
         self.session = session
         self.organization_id = organization_id
@@ -299,7 +299,7 @@ class TaskService:
         return enriched[0]
 
     def _first_due(self, rule: str) -> tuple[datetime, bool]:
-        tz = resolve_zoneinfo(self.timezone_name if self.timezone_name != "UTC" else "America/Sao_Paulo")
+        tz = resolve_zoneinfo(self.timezone_name)
         day = first_occurrence(rule, datetime.now(tz).date())
         return datetime.combine(day, time(12, 0), tzinfo=tz).astimezone(UTC), False
 
@@ -307,7 +307,7 @@ class TaskService:
         """Completing a recurring task creates its next occurrence (once per occurrence)."""
         if not task.recurrence or task.recurrence_next_id is not None:
             return None
-        tz = resolve_zoneinfo(self.timezone_name if self.timezone_name != "UTC" else "America/Sao_Paulo")
+        tz = resolve_zoneinfo(self.timezone_name)
         today = datetime.now(tz).date()
         if task.due_at is not None:
             due_local = (task.due_at if task.due_at.tzinfo else task.due_at.replace(tzinfo=UTC)).astimezone(tz)

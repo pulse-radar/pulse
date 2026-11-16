@@ -6,6 +6,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.domain.enums import DeadlineState, TaskStatus
 
+# Workspace default (organizations.default_timezone); date-only deadlines end at local midnight.
+DEFAULT_TIMEZONE = "America/Sao_Paulo"
+
 
 def resolve_zoneinfo(tz_name: str | None) -> ZoneInfo:
     if not tz_name:
@@ -32,7 +35,7 @@ class DeadlineAssessment:
     overdue_seconds: int | None
     days_until_due: int | None
     due_has_time: bool = True
-    timezone_name: str = "UTC"
+    timezone_name: str = DEFAULT_TIMEZONE
 
 
 class TaskDeadlineService:
@@ -51,7 +54,7 @@ class TaskDeadlineService:
         due_at: datetime | None,
         status: TaskStatus = TaskStatus.TODO,
         now: datetime | None = None,
-        timezone_name: str = "UTC",
+        timezone_name: str = DEFAULT_TIMEZONE,
         due_has_time: bool = True,
     ) -> DeadlineAssessment:
         if status in (TaskStatus.DONE, TaskStatus.CANCELLED):

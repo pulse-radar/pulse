@@ -89,7 +89,7 @@ class ProjectRepository(TenantRepository[Project]):
         if not project_ids:
             return {}
         res = await self.session.execute(
-            select(Task.project_id, Task.status, Task.due_at, Task.completed_at).where(
+            select(Task.project_id, Task.status, Task.due_at, Task.completed_at, Task.due_has_time).where(
                 Task.organization_id == self.organization_id,
                 Task.project_id.in_(project_ids),
             )
@@ -98,7 +98,7 @@ class ProjectRepository(TenantRepository[Project]):
             pid: {"total": 0, "completed": 0, "open": 0, "overdue": 0, "at_risk": 0}
             for pid in project_ids
         }
-        for project_id, status, due_at, completed_at in res.all():
+        for project_id, status, due_at, completed_at, due_has_time in res.all():
             if project_id is None:
                 continue
             bucket = counts[project_id]
@@ -109,7 +109,7 @@ class ProjectRepository(TenantRepository[Project]):
                 bucket["open"] += 1
                 status_enum = TaskStatus(status)
                 dl = TaskDeadlineService.evaluate(
-                    due_at=due_at, status=status_enum, now=now
+                    due_at=due_at, status=status_enum, now=now, due_has_time=bool(due_has_time)
                 ).state
                 if dl == DeadlineState.OVERDUE:
                     bucket["overdue"] += 1
