@@ -1,6 +1,7 @@
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, ForeignKey, String, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -51,6 +52,9 @@ class Membership(UUIDMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # Sector/department of the person in this workspace (e.g. "Comercial").
     department: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Private calendar link (ICS): only the SHA-256 of the secret is kept.
+    calendar_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    calendar_token_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="memberships")  # noqa: F821
     organization: Mapped["Organization"] = relationship(back_populates="memberships")

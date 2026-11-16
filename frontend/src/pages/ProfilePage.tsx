@@ -8,6 +8,7 @@ import { useNotificationPreferences } from "@/features/notifications/api";
 import { useOrganizationMembers } from "@/features/tasks/api";
 import { InstallAppCard } from "@/features/pwa/InstallApp";
 import { PushCard } from "@/features/push/PushCard";
+import { CalendarSyncCard } from "@/features/calendar/CalendarSyncCard";
 import { MemberEditModal } from "@/features/teams/MemberEditModal";
 import { Button, Card, ThemeToggle, UserAvatar } from "@/shared/ui";
 
@@ -72,6 +73,8 @@ export function ProfilePage() {
       <InstallAppCard />
 
       <PushCard />
+
+      <CalendarSyncCard />
 
       <Card>
         <h2 className="text-base font-bold">Meu WhatsApp</h2>
