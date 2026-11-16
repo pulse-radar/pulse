@@ -6,6 +6,15 @@ from datetime import datetime
 
 
 @dataclass(frozen=True)
+class InboundMedia:
+    """A photo/document received on the PULSE number (content is None when it could not be downloaded)."""
+
+    filename: str
+    content: bytes | None
+    too_large: bool = False
+
+
+@dataclass(frozen=True)
 class WhatsAppDeliveryResult:
     success: bool
     provider: str

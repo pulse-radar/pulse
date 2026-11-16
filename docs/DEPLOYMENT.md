@@ -35,6 +35,11 @@ Navegador ──▶ Cloudflare Worker "pulse" (frontend estático + proxy)
 1. Na conta Cloudflare → **R2** → *Create bucket* `pulse-imports` (sem acesso público, sem domínio r2.dev).
 2. **R2 → Manage API tokens → Create API token**: *Object Read & Write*, restrito ao bucket `pulse-imports`.
 3. Guarde **Account ID**, **Access Key ID** e **Secret Access Key** (o secret aparece uma única vez).
+4. O mesmo bucket guarda os **anexos** (tarefas, comentários, projetos e os enviados pelo WhatsApp) em
+   `attachments/{org}/…`. Nada de arquivo vai para o Supabase: lá ficam só nome, tamanho, tipo e hash.
+   Limite por arquivo: `ATTACHMENT_MAX_BYTES` (padrão 10 MB). Aceitos: imagens (png, jpg, gif, webp,
+   heic), pdf, docx, xlsx, pptx, txt, csv — validados pelo conteúdo; executáveis, scripts, html/svg e
+   Office com macro são recusados.
 
 ## 3. Render (API)
 
@@ -193,3 +198,9 @@ foi confirmado. Entende datas (10/12, 10 de dezembro, hoje, amanhã, sexta, dia 
 horários (14h, 14:30, às 3 da tarde, meio-dia) e prioridade (urgente, importante).
 Comandos: **hoje**, **desfazer**, **ajuda**. Números desconhecidos são ignorados sem resposta;
 limite de 30 mensagens/hora por pessoa; mensagens repetidas não criam tarefas duplicadas.
+
+**Fotos e documentos (📎):** com legenda, a legenda vira a tarefa e o arquivo é anexado; respondendo
+em cima de um lembrete, o arquivo vai para a tarefa daquele lembrete; sem legenda e sem resposta, vai
+para a tarefa criada pelo WhatsApp nos últimos 30 minutos (senão o PULSE explica como mandar).
+Os arquivos passam pela mesma validação dos anexos do app (tipo pelo conteúdo, até 10 MB) e são
+guardados no **R2** — o banco guarda só os metadados.

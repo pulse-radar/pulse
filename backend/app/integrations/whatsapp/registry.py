@@ -1,7 +1,7 @@
 """Process-wide WhatsApp gateway (one paired number for the whole platform)."""
 
 from app.core.config import Settings, get_settings
-from app.integrations.whatsapp.base import WhatsAppGateway
+from app.integrations.whatsapp.base import InboundMedia, WhatsAppGateway
 
 _gateway: WhatsAppGateway | None = None
 _initialized = False
@@ -34,7 +34,9 @@ def reset_whatsapp_gateway() -> None:
     _initialized = False
 
 
-async def handle_inbound_message(phone: str, message_id: str, text: str, quoted_id: str | None = None) -> str | None:
+async def handle_inbound_message(
+    phone: str, message_id: str, text: str, quoted_id: str | None = None, media: InboundMedia | None = None
+) -> str | None:
     """Gateway callback: process one received message in its own DB transaction."""
     from sqlalchemy.exc import IntegrityError
 
@@ -45,7 +47,7 @@ async def handle_inbound_message(phone: str, message_id: str, text: str, quoted_
         async with async_session_factory() as session:
             async with session.begin():
                 result = await WhatsAppInboundService(session, get_settings().frontend_url).handle(
-                    phone=phone, message_id=message_id, text=text, quoted_id=quoted_id
+                    phone=phone, message_id=message_id, text=text, quoted_id=quoted_id, media=media
                 )
     except IntegrityError:
         return None  # same message processed concurrently: everything was rolled back

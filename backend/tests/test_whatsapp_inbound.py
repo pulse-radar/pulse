@@ -187,3 +187,74 @@ async def test_feito_completes_tasks(client: AsyncClient, db_session: AsyncSessi
     assert (await db_session.get(Task, UUID(a["id"]))).status == "DONE"
     again = await svc.handle(phone="5511987654321", message_id="d4", text="feito 1", now=now)
     assert "Não encontrei a tarefa 1" in again.reply
+
+
+@pytest.mark.asyncio
+async def test_photos_and_documents_become_task_attachments(
+    client: AsyncClient, db_session: AsyncSession, gateway, monkeypatch
+) -> None:
+    from datetime import timedelta
+
+    from app.integrations.whatsapp.base import InboundMedia
+    from app.models.task import TaskAttachment
+    from app.services.whatsapp import process_whatsapp_deliveries
+    from app.services.whatsapp_inbound import service as inbound
+    from app.workers.reminder_worker import process_due_reminders
+    from tests.test_attachments import PDF, png
+    from tests.test_member_profile import MemoryStorage
+
+    storage = MemoryStorage()
+    monkeypatch.setattr(inbound, "get_storage_provider", lambda: storage)
+    tokens = await _verified_admin(client, gateway, "foto.zap@pulse.dev")
+    uid, h = tokens["user"]["id"], _h(tokens)
+    svc = WhatsAppInboundService(db_session, "https://pulse.test")
+    now = NOW.astimezone(UTC)
+    phone = "5511987654321"
+
+    async def files_of(task_id) -> list[str]:
+        rows = await db_session.scalars(
+            select(TaskAttachment.file_name).where(TaskAttachment.task_id == task_id, TaskAttachment.deleted_at.is_(None))
+        )
+        return sorted(rows)
+
+    # Nothing to attach to yet: explain how to send it
+    lost = await svc.handle(phone=phone, message_id="f0", text="", now=now, media=InboundMedia("foto.jpg", png()))
+    assert lost.kind == "MEDIA_UNMATCHED" and "legenda" in lost.reply and storage.files == {}
+
+    # Photo with caption -> task from the caption + the photo attached (stored in the storage, not in the DB)
+    res = await svc.handle(
+        phone=phone, message_id="f1", text="nota fiscal do fornecedor sexta", now=now, media=InboundMedia("foto-whatsapp-1.png", png())
+    )
+    assert res.kind == "TASK" and "✅ Tarefa criada: *Nota fiscal do fornecedor*" in res.reply and "📎 Anexo salvo" in res.reply
+    assert await files_of(res.task_id) == ["foto-whatsapp-1.png"] and len(storage.files) == 1
+
+    # A second file right after, without caption -> same task
+    follow = await svc.handle(phone=phone, message_id="f2", text="", now=now + timedelta(minutes=5), media=InboundMedia("boleto.pdf", PDF))
+    assert follow.kind == "ATTACHMENT" and "*Nota fiscal do fornecedor*" in follow.reply
+    assert await files_of(res.task_id) == ["boleto.pdf", "foto-whatsapp-1.png"]
+    # The same WhatsApp message delivered twice is ignored
+    assert (await svc.handle(phone=phone, message_id="f2", text="", now=now, media=InboundMedia("boleto.pdf", PDF))).kind == "DUPLICATE"
+
+    # Rejected file types never undo the task; too large files are refused before downloading
+    exe = await svc.handle(phone=phone, message_id="f3", text="instalar programa amanhã", now=now, media=InboundMedia("setup.exe", b"MZ\x90\x00bin"))
+    assert exe.kind == "TASK" and "⚠️ O anexo não foi salvo" in exe.reply
+    assert await db_session.get(Task, exe.task_id) is not None and await files_of(exe.task_id) == []
+    big = await svc.handle(phone=phone, message_id="f4", text="", now=now, media=InboundMedia("video.mp4", None, too_large=True))
+    assert big.kind == "MEDIA_REJECTED" and "10 MB" in big.reply
+
+    # Replying to a reminder with a photo attaches it to that reminder's task
+    day = (datetime.now(SP) + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
+    t = (await client.post("/api/v1/tasks", json={"title": "Vistoria da loja", "due_at": day.replace(hour=15).isoformat(), "assignee_id": uid}, headers=h)).json()
+    gateway.sent.clear()
+    await process_due_reminders(db_session, now=day.replace(hour=9, minute=30).astimezone(UTC))
+    await process_whatsapp_deliveries(db_session, gateway, frontend_url="x", limit=50)
+    quoted = next(i for i, (_, text) in enumerate(gateway.sent, start=1) if "Vistoria da loja" in text)
+    later = day.replace(hour=10).astimezone(UTC)
+    reply = await svc.handle(
+        phone=phone, message_id="f5", text="", now=later, quoted_id=f"m{quoted}", media=InboundMedia("vistoria.png", png())
+    )
+    assert reply.kind == "ATTACHMENT" and "*Vistoria da loja*" in reply.reply
+    assert await files_of(UUID(t["id"])) == ["vistoria.png"]
+    # It is listed in the task's "Anexos" in the app
+    listed = (await client.get(f"/api/v1/tasks/{t['id']}/attachments", headers=h)).json()
+    assert [a["file_name"] for a in listed] == ["vistoria.png"] and listed[0]["is_image"] is True

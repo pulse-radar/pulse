@@ -25,6 +25,7 @@ from sqlalchemy import text
 
 from app.core.config import Settings
 from app.integrations.whatsapp.base import (
+    InboundMedia,
     WhatsAppDeliveryResult,
     WhatsAppGateway,
     WhatsAppGatewayStatus,
@@ -51,8 +52,20 @@ logger = logging.getLogger("pulse.whatsapp")
 CLIENT_ID = "pulse-whatsapp"
 INBOUND_MAX_AGE_SECONDS = 24 * 3600
 
-# (phone digits, message id, text, quoted message id) -> reply text or None
-InboundHandler = Callable[[str, str, str, str | None], Awaitable[str | None]]
+# (phone digits, message id, text, quoted message id, photo/document) -> reply text or None
+InboundHandler = Callable[[str, str, str, str | None, "InboundMedia | None"], Awaitable[str | None]]
+IMAGE_EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/heic": ".heic", "image/gif": ".gif"}
+
+
+def _media_part(msg):
+    """(part, is_document) for a photo or document message, else (None, False)."""
+    if msg.HasField("imageMessage"):
+        return msg.imageMessage, False
+    if msg.HasField("documentMessage"):
+        return msg.documentMessage, True
+    if msg.HasField("documentWithCaptionMessage") and msg.documentWithCaptionMessage.message.HasField("documentMessage"):
+        return msg.documentWithCaptionMessage.message.documentMessage, True
+    return None, False
 
 
 def _ensure_magic_importable() -> None:
@@ -341,16 +354,39 @@ class EmbeddedWhatsAppGateway(WhatsAppGateway):
         msg = ev.Message
         text_ = msg.conversation or msg.extendedTextMessage.text or ""
         quoted = msg.extendedTextMessage.contextInfo.stanzaID or None
+        part, is_doc = _media_part(msg)
+        if part is not None:
+            text_ = part.caption or text_
+            quoted = part.contextInfo.stanzaID or quoted
         phone = await self._sender_phone(client, src)
         if not phone:
             return
-        task = asyncio.create_task(self._dispatch_inbound(phone, info.ID, text_, src.Chat, quoted))
+        media_msg = (msg, part, is_doc, info.ID) if part is not None else None
+        task = asyncio.create_task(self._dispatch_inbound(phone, info.ID, text_, src.Chat, quoted, media_msg))
         self._inbound_tasks.add(task)
         task.add_done_callback(self._inbound_tasks.discard)
 
-    async def _dispatch_inbound(self, phone: str, message_id: str, text_: str, chat_jid, quoted: str | None) -> None:
+    async def _download_media(self, media_msg) -> InboundMedia:
+        msg, part, is_doc, message_id = media_msg
+        if is_doc:
+            name = part.fileName or part.title or f"documento-whatsapp-{message_id[:8]}"
+        else:
+            name = f"foto-whatsapp-{message_id[:8]}{IMAGE_EXT.get(part.mimetype.split(';')[0], '.jpg')}"
+        if int(part.fileLength or 0) > self.settings.attachment_max_bytes:
+            return InboundMedia(filename=name, content=None, too_large=True)
         try:
-            reply = await self.on_message(phone, message_id, text_, quoted) if self.on_message else None
+            content = await self._client.download_any(msg) if self._client is not None else None
+        except Exception:  # noqa: BLE001
+            logger.warning("WhatsApp media download failed")
+            content = None
+        return InboundMedia(filename=name, content=content or None)
+
+    async def _dispatch_inbound(
+        self, phone: str, message_id: str, text_: str, chat_jid, quoted: str | None, media_msg=None
+    ) -> None:
+        try:
+            media = await self._download_media(media_msg) if media_msg is not None else None
+            reply = await self.on_message(phone, message_id, text_, quoted, media) if self.on_message else None
         except Exception:  # noqa: BLE001
             logger.exception("Inbound WhatsApp handler failed")
             reply = "Não consegui registrar agora. Tente de novo em instantes."

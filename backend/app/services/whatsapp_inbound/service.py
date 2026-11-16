@@ -13,8 +13,11 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import PulseError
 from app.domain.deadline import resolve_zoneinfo
 from app.domain.enums import TaskPriority, TaskStatus
+from app.integrations.storage.local import get_storage_provider
+from app.integrations.whatsapp.base import InboundMedia
 from app.models.organization import Membership, Organization
 from app.models.task import Task, TaskAssignee
 from app.models.user import User
@@ -30,6 +33,8 @@ DONE_RE = re.compile(r"^(?:feito|feita|concluido|concluida|conclui|pronto|finali
 YES_WORDS = frozenset({"sim", "s", "confirmo", "confirmar", "sim confirmo", "aceito", "ok sim"})
 NO_WORDS = frozenset({"nao", "n", "nao quero", "recuso"})
 UNDO_WINDOW = timedelta(hours=24)
+# A photo sent without caption/reply goes to the task created by WhatsApp in this window.
+MEDIA_FOLLOW_UP_WINDOW = timedelta(minutes=30)
 WEEKDAYS_PT = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 PRIORITY_PT = {"URGENT": "⚡ Urgente", "HIGH": "🔺 Prioridade alta", "LOW": "🔻 Prioridade baixa"}
 
@@ -43,6 +48,7 @@ HELP_TEXT = (
     "• *hoje* — o que vence hoje e o que está atrasado\n"
     "• *feito* — conclui a tarefa do lembrete (responda em cima dele) ou *feito 2* da lista de *hoje*\n"
     "• *desfazer* — apaga a última tarefa criada por aqui\n"
+    "• 📎 *foto ou documento* — com legenda cria a tarefa com o anexo; respondendo a um lembrete, anexa naquela tarefa\n"
     "• *ajuda* — esta mensagem"
 )
 
@@ -122,7 +128,14 @@ class WhatsAppInboundService:
         await self.session.flush()
 
     async def handle(
-        self, *, phone: str, message_id: str, text: str, now: datetime | None = None, quoted_id: str | None = None
+        self,
+        *,
+        phone: str,
+        message_id: str,
+        text: str,
+        now: datetime | None = None,
+        quoted_id: str | None = None,
+        media: InboundMedia | None = None,
     ) -> InboundResult:
         now = now or datetime.now(UTC)
         seen = await self.session.scalar(
@@ -179,7 +192,9 @@ class WhatsAppInboundService:
         org_id, tz_name = workspace
         tz = resolve_zoneinfo(tz_name)
 
-        if command in YES_WORDS | NO_WORDS:
+        if media is not None:
+            result = await self._media(user, org_id, tz, now, text, quoted_id, media)
+        elif command in YES_WORDS | NO_WORDS:
             result = InboundResult("Não há nenhuma confirmação pendente para este número. Envie *ajuda*.", "HELP")
         elif command in {"ajuda", "help", "menu", "comandos", "oi", "ola"} or not text.strip():
             result = InboundResult(HELP_TEXT, "HELP")
@@ -276,10 +291,95 @@ class WhatsAppInboundService:
             ).scalars().unique()
         )
 
+    async def _reminder_task_id(self, user: User, org_id: UUID, now: datetime, quoted_id: str | None) -> UUID | None:
+        """Task of the reminder being replied to (or of the latest reminder in 24h when not a reply)."""
+        from app.models.notification import Notification, NotificationDelivery
+
+        stmt = (
+            select(Notification.entity_id)
+            .join(NotificationDelivery, NotificationDelivery.notification_id == Notification.id)
+            .where(
+                NotificationDelivery.channel == "WHATSAPP",
+                NotificationDelivery.status == "SENT",
+                Notification.user_id == user.id,
+                Notification.organization_id == org_id,
+                Notification.entity_type == "TASK",
+            )
+        )
+        if quoted_id:
+            stmt = stmt.where(NotificationDelivery.external_id == quoted_id[:128])
+        else:
+            stmt = stmt.where(NotificationDelivery.sent_at >= now - timedelta(hours=24))
+        return await self.session.scalar(stmt.order_by(NotificationDelivery.sent_at.desc()).limit(1))
+
+    async def _media(
+        self, user: User, org_id: UUID, tz, now: datetime, caption: str, quoted_id: str | None, media: InboundMedia
+    ) -> InboundResult:
+        """Photo/document: attach to the replied reminder's task, or create a task from the caption."""
+        from app.services.attachments import AttachmentService
+
+        if media.too_large:
+            return InboundResult("📎 Esse arquivo passa de 10 MB. Envie um menor ou anexe pelo PULSE.", "MEDIA_REJECTED")
+        if not media.content:
+            return InboundResult("📎 Não consegui baixar o arquivo. Tente enviar de novo.", "MEDIA_REJECTED")
+
+        created: InboundResult | None = None
+        task: Task | None = None
+        if quoted_id:
+            task_id = await self._reminder_task_id(user, org_id, now, quoted_id)
+            if task_id is not None:
+                task = await self.session.scalar(select(Task).where(Task.id == task_id, Task.organization_id == org_id))
+        if task is None and caption.strip():
+            created = await self._create(user, org_id, tz, caption, now)
+            task = await self.session.get(Task, created.task_id)
+        if task is None:
+            last = await self.session.scalar(
+                select(WhatsAppInboundMessage.task_id)
+                .where(
+                    WhatsAppInboundMessage.user_id == user.id,
+                    WhatsAppInboundMessage.organization_id == org_id,
+                    WhatsAppInboundMessage.kind.in_(["TASK", "ATTACHMENT"]),
+                    WhatsAppInboundMessage.task_id.is_not(None),
+                    WhatsAppInboundMessage.created_at >= now - MEDIA_FOLLOW_UP_WINDOW,
+                )
+                .order_by(WhatsAppInboundMessage.created_at.desc())
+                .limit(1)
+            )
+            if last is not None:
+                task = await self.session.scalar(select(Task).where(Task.id == last, Task.organization_id == org_id))
+        if task is None:
+            return InboundResult(
+                "📎 Recebi o arquivo, mas não sei em qual tarefa colocar.\n"
+                "• Envie de novo *com uma legenda* (ex.: _nota fiscal do fornecedor sexta_) para criar uma tarefa com ele, ou\n"
+                "• *responda em cima do lembrete* da tarefa.",
+                "MEDIA_UNMATCHED",
+            )
+
+        role = await self.session.scalar(
+            select(Membership.role).where(Membership.user_id == user.id, Membership.organization_id == org_id)
+        )
+        try:
+            async with self.session.begin_nested():  # a rejected file never undoes the task just created
+                await AttachmentService(self.session, org_id, get_storage_provider()).upload(
+                    filename=media.filename,
+                    content=media.content,
+                    actor_id=user.id,
+                    actor_role=role or "MEMBER",
+                    task_id=task.id,
+                )
+        except PulseError as exc:
+            note = f"⚠️ O anexo não foi salvo: {exc.message}"
+            if created is not None:
+                return InboundResult(f"{created.reply}\n{note}", "TASK", created.task_id)
+            return InboundResult(note, "MEDIA_REJECTED", task.id)
+
+        if created is not None:
+            return InboundResult(f"{created.reply}\n📎 Anexo salvo na tarefa.", "TASK", created.task_id)
+        return InboundResult(f"📎 Anexo salvo na tarefa *{task.title}*.", "ATTACHMENT", task.id)
+
     async def _complete(
         self, user: User, org_id: UUID, tz, now: datetime, number: int | None, quoted_id: str | None
     ) -> InboundResult:
-        from app.models.notification import Notification, NotificationDelivery
         from app.schemas.task import TaskUpdate
         from app.services.task import TaskService
 
@@ -290,22 +390,7 @@ class WhatsAppInboundService:
                 return InboundResult(f"Não encontrei a tarefa {number}. Envie *hoje* para ver a lista numerada.", "DONE")
             task = items[number - 1]
         else:
-            stmt = (
-                select(Notification.entity_id)
-                .join(NotificationDelivery, NotificationDelivery.notification_id == Notification.id)
-                .where(
-                    NotificationDelivery.channel == "WHATSAPP",
-                    NotificationDelivery.status == "SENT",
-                    Notification.user_id == user.id,
-                    Notification.organization_id == org_id,
-                    Notification.entity_type == "TASK",
-                )
-            )
-            if quoted_id:
-                stmt = stmt.where(NotificationDelivery.external_id == quoted_id[:128])
-            else:
-                stmt = stmt.where(NotificationDelivery.sent_at >= now - timedelta(hours=24))
-            task_id = await self.session.scalar(stmt.order_by(NotificationDelivery.sent_at.desc()).limit(1))
+            task_id = await self._reminder_task_id(user, org_id, now, quoted_id)
             if task_id is None:
                 return InboundResult(
                     "Não sei qual tarefa concluir. Responda *feito* em cima do lembrete, "

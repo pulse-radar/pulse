@@ -123,6 +123,10 @@ export function WhatsAppChannel({ enabled }: { enabled: boolean }) {
             <em>“dia 10/12 reunião às 14h na sala de reunião”</em>. Envie <strong>hoje</strong> para ver suas
             tarefas, <strong>desfazer</strong> para apagar a última ou <strong>ajuda</strong>.
           </p>
+          <p className="mt-1">
+            📎 Mande uma <strong>foto ou documento com legenda</strong> para criar a tarefa já com o anexo, ou
+            responda em cima de um lembrete para anexar naquela tarefa.
+          </p>
         </div>
         {!data.available && (
           <p className="rounded-[var(--radius-sm)] bg-[var(--state-today-bg)] px-3 py-2 text-xs text-[var(--state-today-fg)]">

@@ -4,6 +4,7 @@ import {
   Check,
   CheckSquare,
   GitBranch,
+  LayoutTemplate,
   Lock,
   MessageSquare,
   Pencil,
@@ -17,10 +18,12 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AttachmentsPanel, type Attachment } from "@/features/attachments/AttachmentsPanel";
+import { CommentFilePicker, CommentFiles, uploadCommentFiles } from "@/features/attachments/CommentAttachments";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { useSaveTaskAsTemplate } from "@/features/projects/ProjectTemplates";
 import { useTeams } from "@/features/teams/api";
 import { ApiError, apiRequest } from "@/shared/lib/api-client";
 import { cn } from "@/shared/lib/cn";
@@ -133,11 +136,15 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
   const [selectedDepTaskId, setSelectedDepTaskId] = useState("");
 
   const [newComment, setNewComment] = useState("");
+  const [commentFiles, setCommentFiles] = useState<File[]>([]);
+  const [sendingFiles, setSendingFiles] = useState(false);
+  const queryClient = useQueryClient();
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editingCommentText, setEditingCommentText] = useState("");
 
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
+  const saveAsTemplate = useSaveTaskAsTemplate();
   const setParticipants = useSetTaskParticipants();
   const { data: projectsData } = useProjects();
   const { data: teamsData } = useTeams();
@@ -257,6 +264,21 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
     });
   };
 
+  const handleSaveAsTemplate = () => {
+    if (!task || !isAdmin) return;
+    const name = window.prompt("Nome do modelo de tarefa", task.title)?.trim();
+    if (!name) return;
+    saveAsTemplate.mutate(
+      { task_id: task.id, name },
+      {
+        onSuccess: (tpl) =>
+          toast({ type: "success", title: "Modelo salvo", description: `"${tpl.name}" aparece em Nova tarefa → Começar de um modelo.` }),
+        onError: (err) =>
+          toast({ type: "error", title: "Não foi possível salvar o modelo", description: err instanceof ApiError ? err.message : "Tente novamente." }),
+      },
+    );
+  };
+
   const handleToggleLabel = (labelId: string, assigned: boolean) => {
     if (!task || !canWrite) return;
     if (assigned) {
@@ -332,11 +354,32 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
     });
   };
 
+  const commentFilesById = useMemo(() => {
+    const map = new Map<string, Attachment[]>();
+    for (const a of attachmentsQuery.data ?? []) {
+      if (a.comment_id) map.set(a.comment_id, [...(map.get(a.comment_id) ?? []), a]);
+    }
+    return map;
+  }, [attachmentsQuery.data]);
+
   const handleAddComment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newComment.trim()) return;
-    addComment.mutate(newComment.trim(), {
-      onSuccess: () => setNewComment(""),
+    const text = newComment.trim();
+    if ((!text && !commentFiles.length) || addComment.isPending || sendingFiles) return;
+    const files = commentFiles;
+    const content = text || (files.length === 1 ? `📎 ${files[0].name}` : `📎 ${files.length} arquivos`);
+    addComment.mutate(content, {
+      onSuccess: async (created) => {
+        setNewComment("");
+        setCommentFiles([]);
+        if (!files.length || !task) return;
+        setSendingFiles(true);
+        const failed = await uploadCommentFiles(task.id, created.id, files);
+        setSendingFiles(false);
+        void queryClient.invalidateQueries({ queryKey: ["attachments", "task", task.id] });
+        void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+        if (failed.length) toast({ type: "error", title: "Alguns arquivos não foram enviados", description: failed.join(" · ") });
+      },
     });
   };
 
@@ -1016,8 +1059,19 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
                         placeholder="Escreva um comentário..."
                         className="w-full rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-focus)] focus:outline-none"
                       />
-                      <div className="flex justify-end">
-                        <Button type="submit" size="sm" loading={addComment.isPending} disabled={!newComment.trim()}>
+                      <div className="flex items-start justify-between gap-2">
+                        <CommentFilePicker
+                          files={commentFiles}
+                          onChange={setCommentFiles}
+                          onReject={(message) => toast({ type: "error", title: "Arquivo não adicionado", description: message })}
+                          disabled={sendingFiles}
+                        />
+                        <Button
+                          type="submit"
+                          size="sm"
+                          loading={addComment.isPending || sendingFiles}
+                          disabled={!newComment.trim() && !commentFiles.length}
+                        >
                           Comentar
                         </Button>
                       </div>
@@ -1106,6 +1160,8 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
                               {c.content}
                             </p>
                           )}
+                          <CommentFiles attachments={commentFilesById.get(c.id) ?? []} />
+
                         </li>
                       );
                     })}
@@ -1151,7 +1207,7 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
 
             {/* Footer (only on overview tab) */}
             {tab === "overview" && canWrite && (
-              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5">
+              <div className="flex items-center gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5">
                 <Button
                   type="button"
                   variant="danger"
@@ -1162,8 +1218,22 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                   Excluir
                 </Button>
+                {isAdmin && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleSaveAsTemplate}
+                    loading={saveAsTemplate.isPending}
+                    aria-label="Salvar como modelo"
+                    title="Salvar como modelo"
+                  >
+                    <LayoutTemplate className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">Salvar como modelo</span>
+                  </Button>
+                )}
 
-                <div className="flex items-center gap-2">
+                <div className="ml-auto flex items-center gap-2">
                   <Button type="button" variant="ghost" size="sm" onClick={onClose}>
                     Fechar
                   </Button>

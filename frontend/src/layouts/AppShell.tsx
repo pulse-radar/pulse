@@ -370,8 +370,8 @@ export function AppShell() {
               className="hidden min-h-10 items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/70 px-3 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--card-border-glow)] hover:text-[var(--text-primary)] sm:inline-flex cursor-pointer"
             >
               <Command className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Buscar ou executar…</span>
-              <kbd className="rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px]">
+              <span className="hidden lg:inline">Buscar ou executar…</span>
+              <kbd className="hidden lg:inline rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px]">
                 Ctrl K
               </kbd>
             </button>

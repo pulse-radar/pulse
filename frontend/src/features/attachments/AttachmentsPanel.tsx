@@ -27,6 +27,7 @@ export interface Attachment {
   extension: string | null;
   size_bytes: number;
   is_image: boolean;
+  comment_id?: string | null;
   uploaded_by_name: string | null;
   created_at: string;
   can_delete: boolean;
