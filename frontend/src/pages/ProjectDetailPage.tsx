@@ -20,6 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { AttachmentsPanel, type Attachment } from "@/features/attachments/AttachmentsPanel";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { ExportButtons } from "@/features/exports/ExportMenu";
 import { useSaveAsTemplate } from "@/features/projects/ProjectTemplates";
 import { useProject, useTasks } from "@/features/tasks/api";
 import { KanbanBoard } from "@/features/tasks/KanbanBoard";
@@ -133,6 +134,8 @@ export function ProjectDetailPage() {
               Lista
             </button>
           </div>
+
+          <ExportButtons filters={{ project_id: project.id, title: `Projeto ${project.name}` }} />
 
           {canWrite && (
             <>

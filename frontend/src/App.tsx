@@ -51,6 +51,9 @@ const SettingsPage = lazy(() =>
 const TvModePage = lazy(() =>
   import("@/pages/TvModePage").then((m) => ({ default: m.TvModePage })),
 );
+const PrintTasksPage = lazy(() =>
+  import("@/pages/PrintTasksPage").then((m) => ({ default: m.PrintTasksPage })),
+);
 const AuditPage = lazy(() =>
   import("@/pages/AuditPage").then((m) => ({ default: m.AuditPage })),
 );
@@ -108,6 +111,14 @@ export function App() {
                     <Route path="/reset-password" element={<ResetPasswordPage />} />
                     <Route path="/invite" element={<AcceptInvitePage />} />
 
+                    <Route
+                      path="/print/tasks"
+                      element={
+                        <ProtectedRoute>
+                          <PrintTasksPage />
+                        </ProtectedRoute>
+                      }
+                    />
                     <Route
                       path="/tv"
                       element={

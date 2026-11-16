@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
+import { ExportButtons } from "@/features/exports/ExportMenu";
 import {
   useLabels,
   useOrganizationMembers,
@@ -137,6 +138,20 @@ export function TasksPage() {
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+            <ExportButtons
+              filters={{
+                assigned_to_me: assignedToMe,
+                status: viewMode === "list" ? statusFilter : "",
+                priority: priorityFilter,
+                project_id: projectIdFilter || undefined,
+                label_id: labelFilter || undefined,
+                assignee_id: !assignedToMe && assigneeFilter ? assigneeFilter : undefined,
+                search: search.trim() || undefined,
+                deadline_state: deadlineFilter || undefined,
+                title: assignedToMe ? "Minhas tarefas" : "Tarefas",
+              }}
+            />
             {canWrite && (
               <div className="flex items-center gap-2">
                 <Link
@@ -152,6 +167,7 @@ export function TasksPage() {
                 </Button>
               </div>
             )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
