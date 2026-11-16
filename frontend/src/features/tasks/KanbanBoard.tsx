@@ -3,9 +3,10 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
   pointerWithin,
   rectIntersection,
+  TouchSensor,
   useDroppable,
   useSensor,
   useSensors,
@@ -97,9 +98,14 @@ function SortableKanbanCard({ task, onSelect, disabled }: SortableKanbanCardProp
     <div
       ref={setNodeRef}
       style={style}
-      // The whole card drags (6px threshold keeps a plain click opening the task).
-      onPointerDown={disabled ? undefined : (listeners?.onPointerDown as React.PointerEventHandler | undefined)}
-      className={cn("relative group/drag touch-none", !disabled && "cursor-grab active:cursor-grabbing", isDragging && "opacity-40")}
+      // The whole card drags: mouse after 6px, finger after a short press (a swipe still scrolls).
+      onMouseDown={disabled ? undefined : (listeners?.onMouseDown as React.MouseEventHandler | undefined)}
+      onTouchStart={disabled ? undefined : (listeners?.onTouchStart as React.TouchEventHandler | undefined)}
+      className={cn(
+        "relative group/drag touch-manipulation [-webkit-touch-callout:none]",
+        !disabled && "cursor-grab active:cursor-grabbing",
+        isDragging && "opacity-40",
+      )}
     >
       {!disabled && (
         <button
@@ -124,6 +130,8 @@ interface KanbanColumnProps {
   onSelectTask: (task: TaskItem) => void;
   defaultProjectId?: string;
   canWrite: boolean;
+  /** false on the phone view: cards are not draggable there (change status inside the task). */
+  draggable?: boolean;
 }
 
 function KanbanColumn({
@@ -132,6 +140,7 @@ function KanbanColumn({
   onSelectTask,
   defaultProjectId,
   canWrite,
+  draggable = true,
 }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `column-${column.id}`,
@@ -241,7 +250,7 @@ function KanbanColumn({
               key={task.id}
               task={task}
               onSelect={onSelectTask}
-              disabled={!canWrite}
+              disabled={!canWrite || !draggable}
             />
           ))}
           {tasks.length === 0 && !adding && (
@@ -274,7 +283,8 @@ export function KanbanBoard({
   const { toast } = useToast();
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -404,6 +414,7 @@ export function KanbanBoard({
             onSelectTask={onSelectTask}
             defaultProjectId={defaultProjectId}
             canWrite={canWrite}
+            draggable={false}
           />
         ))}
       </div>
