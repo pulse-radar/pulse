@@ -96,3 +96,56 @@ async def test_save_project_as_template_and_reuse(client: AsyncClient, db_sessio
     assert (await client.delete("/api/v1/project-templates/builtin:evento", headers=h)).status_code == 422
     assert (await client.delete(f"/api/v1/project-templates/{tpl['id']}", headers=h)).status_code == 204
     assert await db_session.scalar(select(func.count(Task.id)).where(Task.title == "Relatório final")) == 2
+
+
+@pytest.mark.asyncio
+async def test_task_templates_edit_duplicate_archive_idempotent(client: AsyncClient, db_session: AsyncSession) -> None:
+    tokens = await _register(client, "tpl.tarefa@pulse.dev", "Org Tpl Tarefa")
+    h = _h(tokens)
+    listed = (await client.get("/api/v1/project-templates?kind=TASK", headers=h)).json()
+    assert {t["id"] for t in listed} >= {"builtin:tarefa-reuniao", "builtin:tarefa-visita-cliente", "builtin:tarefa-pagamento"}
+    assert all(t["kind"] == "TASK" for t in listed)
+
+    # Use a ready-made task template (checklist + required items), twice with the same request_id
+    body = {"template_id": "builtin:tarefa-pagamento", "start_date": "2026-12-01", "request_id": "abc-123"}
+    first = await client.post("/api/v1/project-templates/instantiate-task", json=body, headers=h)
+    again = await client.post("/api/v1/project-templates/instantiate-task", json=body, headers=h)
+    assert first.status_code == 201 and again.json()["task_id"] == first.json()["task_id"]
+    task = (await client.get(f"/api/v1/tasks/{first.json()['task_id']}", headers=h)).json()
+    assert task["title"] == "Pagamento de fornecedor" and task["checklist_total"] == 4 and task["priority"] == "HIGH"
+    checklist = (await client.get(f"/api/v1/tasks/{task['id']}/checklist", headers=h)).json()
+    assert {i["title"] for i in checklist if i["is_required"]} == {"Aprovação do gestor", "Anexar comprovante"}
+    assert _local(task["due_at"]).date() == date(2026, 12, 2)
+
+    # Save an existing task as a template, edit it, duplicate it, archive the copy
+    saved = (await client.post("/api/v1/project-templates/from-task", json={"task_id": task["id"], "name": "Pagamento padrão"}, headers=h)).json()
+    assert saved["kind"] == "TASK" and saved["items"][0]["required_checklist"] == ["Aprovação do gestor", "Anexar comprovante"]
+    edited = await client.patch(f"/api/v1/project-templates/{saved['id']}", json={"name": "Pagamento mensal", "description": "Todo dia 5"}, headers=h)
+    assert edited.json()["name"] == "Pagamento mensal"
+    two_items = await client.patch(
+        f"/api/v1/project-templates/{saved['id']}", json={"items": [{"title": "A b"}, {"title": "C d"}]}, headers=h
+    )
+    assert two_items.status_code == 422  # a task template has exactly one task
+    copy = (await client.post("/api/v1/project-templates/builtin:tarefa-reuniao/duplicate", headers=h)).json()
+    assert copy["name"] == "Cópia de Reunião" and copy["builtin"] is False
+    archived = await client.post(f"/api/v1/project-templates/{copy['id']}/archive", headers=h)
+    assert archived.json()["archived"] is True
+    ids = {t["id"] for t in (await client.get("/api/v1/project-templates?kind=TASK", headers=h)).json()}
+    assert copy["id"] not in ids and saved["id"] in ids
+    with_archived = {t["id"] for t in (await client.get("/api/v1/project-templates?kind=TASK&include_archived=true", headers=h)).json()}
+    assert copy["id"] in with_archived
+    assert (await client.post(f"/api/v1/project-templates/{copy['id']}/unarchive", headers=h)).json()["archived"] is False
+    assert (await client.patch("/api/v1/project-templates/builtin:tarefa-reuniao", json={"name": "X y"}, headers=h)).status_code == 422
+
+    # Project templates are not mixed with task templates
+    assert all(t["kind"] == "PROJECT" for t in (await client.get("/api/v1/project-templates", headers=h)).json())
+    bad = await client.post("/api/v1/project-templates/instantiate-task", json={"template_id": "builtin:evento"}, headers=h)
+    assert bad.status_code == 422
+
+    # Other workspace: cannot see, use, edit or archive
+    other = await _register(client, "outra.tpl@pulse.dev", "Outra Tpl")
+    ho = _h(other)
+    assert saved["id"] not in {t["id"] for t in (await client.get("/api/v1/project-templates?kind=TASK", headers=ho)).json()}
+    assert (await client.post("/api/v1/project-templates/instantiate-task", json={"template_id": saved["id"]}, headers=ho)).status_code == 404
+    assert (await client.patch(f"/api/v1/project-templates/{saved['id']}", json={"name": "Invasão"}, headers=ho)).status_code == 404
+    assert (await client.post(f"/api/v1/project-templates/{saved['id']}/archive", headers=ho)).status_code == 404

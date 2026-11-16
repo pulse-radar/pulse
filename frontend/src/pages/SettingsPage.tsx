@@ -2,6 +2,7 @@ import { Building2, ChevronRight, Users } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
+import { TemplatesManagerCard } from "@/features/projects/TemplatesManager";
 import { WeeklyReportCard } from "@/features/reports/WeeklyReportCard";
 import { useWhatsAppMe } from "@/features/whatsapp/api";
 import { WhatsAppGatewayCard } from "@/features/whatsapp/WhatsAppGatewayCard";
@@ -44,6 +45,8 @@ export function SettingsPage() {
       </Card>
 
       <WeeklyReportCard />
+
+      <TemplatesManagerCard />
 
       {whatsapp.data?.is_platform_admin && whatsapp.data.enabled && <WhatsAppGatewayCard />}
 

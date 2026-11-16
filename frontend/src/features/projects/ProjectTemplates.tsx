@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CheckSquare, LayoutTemplate, Repeat, Trash2 } from "lucide-react";
+import { Archive, CalendarDays, CheckSquare, LayoutTemplate, Repeat } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -15,35 +15,101 @@ export interface TemplateItem {
   priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
   recurrence?: string | null;
   checklist: string[];
+  required_checklist?: string[];
+  labels?: string[];
 }
+
+export type TemplateKind = "PROJECT" | "TASK";
 
 export interface ProjectTemplate {
   id: string;
+  kind?: TemplateKind;
   name: string;
   description: string | null;
   color: string;
   builtin: boolean;
+  archived?: boolean;
   duration_days: number;
   items: TemplateItem[];
 }
 
-const PRIORITY_LABEL = { LOW: "Baixa", MEDIUM: "Média", HIGH: "Alta", URGENT: "Urgente" } as const;
+export const PRIORITY_LABEL = { LOW: "Baixa", MEDIUM: "Média", HIGH: "Alta", URGENT: "Urgente" } as const;
 const KEY = ["project-templates"] as const;
+const BASE = "/api/v1/project-templates";
+
+/** Templates of one kind; archived ones only when asked (management screen). */
+export function useTemplates(kind: TemplateKind = "PROJECT", includeArchived = false, enabled = true) {
+  return useQuery({
+    queryKey: [...KEY, kind, includeArchived],
+    queryFn: () => {
+      const qs = kind === "PROJECT" && !includeArchived ? "" : `?kind=${kind}${includeArchived ? "&include_archived=true" : ""}`;
+      return apiRequest<ProjectTemplate[]>(`${BASE}${qs}`);
+    },
+    enabled,
+  });
+}
 
 export function useProjectTemplates() {
-  return useQuery({ queryKey: KEY, queryFn: () => apiRequest<ProjectTemplate[]>("/api/v1/project-templates") });
+  return useTemplates("PROJECT");
 }
 
 export function useSaveAsTemplate() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: { project_id: string; name?: string }) =>
-      apiRequest<ProjectTemplate>("/api/v1/project-templates", { method: "POST", body: JSON.stringify(payload) }),
+      apiRequest<ProjectTemplate>(BASE, { method: "POST", body: JSON.stringify(payload) }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
   });
 }
 
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : "Tente novamente.");
+export function useSaveTaskAsTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { task_id: string; name?: string }) =>
+      apiRequest<ProjectTemplate>(`${BASE}/from-task`, { method: "POST", body: JSON.stringify(payload) }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+export interface InstantiateTaskPayload {
+  template_id: string;
+  project_id?: string | null;
+  assignee_id?: string | null;
+  start_date?: string | null;
+  title?: string | null;
+  request_id?: string;
+}
+
+export function useInstantiateTaskTemplate() {
+  return useMutation({
+    mutationFn: (payload: InstantiateTaskPayload) =>
+      apiRequest<{ task_id: string }>(`${BASE}/instantiate-task`, { method: "POST", body: JSON.stringify(payload) }),
+  });
+}
+
+/** Edit / duplicate / archive / restore (custom templates; built-ins can only be duplicated). */
+export function useTemplateActions() {
+  const qc = useQueryClient();
+  const done = () => void qc.invalidateQueries({ queryKey: KEY });
+  return {
+    update: useMutation({
+      mutationFn: ({ id, ...payload }: { id: string; name?: string; description?: string | null }) =>
+        apiRequest<ProjectTemplate>(`${BASE}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) }),
+      onSuccess: done,
+    }),
+    duplicate: useMutation({
+      mutationFn: (id: string) => apiRequest<ProjectTemplate>(`${BASE}/${encodeURIComponent(id)}/duplicate`, { method: "POST" }),
+      onSuccess: done,
+    }),
+    archive: useMutation({
+      mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
+        apiRequest<ProjectTemplate>(`${BASE}/${encodeURIComponent(id)}/${archived ? "archive" : "unarchive"}`, { method: "POST" }),
+      onSuccess: done,
+    }),
+  };
+}
+
+export const errorText = (err: unknown) => (err instanceof ApiError ? err.message : "Tente novamente.");
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -168,10 +234,10 @@ export function TemplateProjectForm({ onCancel }: { onCancel: () => void }) {
                   size="sm"
                   className="mr-auto"
                   loading={remove.isPending}
-                  onClick={() => window.confirm(`Excluir o modelo "${selected.name}"?`) && remove.mutate(selected.id)}
+                  onClick={() => window.confirm(`Arquivar o modelo "${selected.name}"? Você pode restaurá-lo em Configurações.`) && remove.mutate(selected.id)}
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  Excluir modelo
+                  <Archive className="h-4 w-4" aria-hidden="true" />
+                  Arquivar modelo
                 </Button>
               )}
               <Button type="button" variant="ghost" size="sm" onClick={onCancel}>

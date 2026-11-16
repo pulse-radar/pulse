@@ -8,6 +8,8 @@ export default mergeConfig(
     test: {
       environment: "jsdom",
       setupFiles: ["./src/test/setup.ts"],
+      // Interaction-heavy tests (many userEvent.type calls) get close to 5s on a busy machine/CI.
+      testTimeout: 15000,
       include: ["src/**/*.test.{ts,tsx}"],
       css: false,
     },

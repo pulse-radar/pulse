@@ -85,3 +85,41 @@ BUILTIN_TEMPLATES: list[dict] = [
         ],
     },
 ]
+
+
+# Single-task templates (kind TASK): the one item is created relative to "today".
+BUILTIN_TASK_TEMPLATES: list[dict] = [
+    {
+        "key": "tarefa-reuniao",
+        "name": "Reunião",
+        "description": "Pauta, convite, ata e próximos passos.",
+        "color": "#6366F1",
+        "items": [
+            {"title": "Reunião", "offset_days": 2, "priority": "MEDIUM",
+             "checklist": ["Definir pauta", "Enviar convite", "Registrar ata", "Distribuir próximos passos"],
+             "required_checklist": ["Registrar ata"]},
+        ],
+    },
+    {
+        "key": "tarefa-visita-cliente",
+        "name": "Visita a cliente",
+        "description": "Agendar, preparar material, visitar e registrar o retorno.",
+        "color": "#22C55E",
+        "items": [
+            {"title": "Visita a cliente", "offset_days": 3, "priority": "HIGH",
+             "checklist": ["Confirmar horário", "Preparar apresentação", "Registrar retorno no PULSE"],
+             "required_checklist": ["Registrar retorno no PULSE"]},
+        ],
+    },
+    {
+        "key": "tarefa-pagamento",
+        "name": "Pagamento de fornecedor",
+        "description": "Conferir nota, aprovar, pagar e arquivar o comprovante.",
+        "color": "#0EA5E9",
+        "items": [
+            {"title": "Pagamento de fornecedor", "offset_days": 1, "priority": "HIGH",
+             "checklist": ["Conferir nota fiscal", "Aprovação do gestor", "Efetuar pagamento", "Anexar comprovante"],
+             "required_checklist": ["Aprovação do gestor", "Anexar comprovante"]},
+        ],
+    },
+]

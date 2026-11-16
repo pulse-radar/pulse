@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FileUp, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckSquare, FileUp, LayoutTemplate, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { useAuth } from "@/features/auth/AuthProvider";
+import { useInstantiateTaskTemplate, useTemplates } from "@/features/projects/ProjectTemplates";
+import { cn } from "@/shared/lib/cn";
 import { Button, Input, useToast } from "@/shared/ui";
 
-import { useCreateTask, useOrganizationMembers, useProjects } from "./api";
+import { useCreateTask, useOrganizationMembers, useProjects, useUpdateTask } from "./api";
 import { RecurrencePicker, type RecurrenceRule } from "./RecurrencePicker";
-import type { TaskPriority, TaskStatus } from "./types";
+import type { TaskPriority, TaskStatus, TaskUpdatePayload } from "./types";
 
 const createTaskSchema = z.object({
   title: z.string().min(2, "Informe um título (mínimo 2 caracteres).").max(255),
@@ -34,18 +37,29 @@ export interface CreateTaskModalProps {
 }
 
 export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: CreateTaskModalProps) {
-  const { user } = useAuth();
+  const { user, organization } = useAuth();
   const { toast } = useToast();
   const createTask = useCreateTask();
   const projects = useProjects();
   const members = useOrganizationMembers();
   const [recurrence, setRecurrence] = useState<RecurrenceRule>(null);
+  const queryClient = useQueryClient();
+  const canWrite = organization?.role !== "VIEWER";
+  const taskTemplates = useTemplates("TASK", false, open && canWrite);
+  const fromTemplate = useInstantiateTaskTemplate();
+  const updateTask = useUpdateTask();
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  // One id per opening: a double click or a retry never creates the task twice.
+  const [requestId, setRequestId] = useState("");
+  const template = useMemo(() => taskTemplates.data?.find((t) => t.id === templateId) ?? null, [taskTemplates.data, templateId]);
 
   const {
     register,
     handleSubmit,
     reset,
     watch,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<CreateTaskForm>({
     resolver: zodResolver(createTaskSchema),
@@ -74,6 +88,8 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
         assignee_id: user?.id ?? "",
       });
       setRecurrence(null);
+      setTemplateId(null);
+      setRequestId(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()));
     }
   }, [open, defaultProjectId, user?.id, reset]);
   const dueDateValue = watch("dueDate");
@@ -87,8 +103,69 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
+  const pickTemplate = (id: string) => {
+    const next = id === templateId ? null : id;
+    const prevTitle = template?.items[0]?.title;
+    const picked = taskTemplates.data?.find((t) => t.id === next)?.items[0];
+    const title = getValues("title").trim();
+    if (picked && (!title || title === prevTitle)) setValue("title", picked.title);
+    if (!picked && prevTitle && title === prevTitle) setValue("title", "");
+    if (picked) setValue("priority", picked.priority);
+    setTemplateId(next);
+  };
+
+  const submitFromTemplate = async (values: CreateTaskForm, dueAtIso: string | null) => {
+    if (!template) return;
+    const item = template.items[0];
+    let startDate: string | null = null;
+    if (values.dueDate) {
+      const [y, m, d] = values.dueDate.split("-").map(Number);
+      const start = new Date(y, m - 1, d - item.offset_days);
+      startDate = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
+    }
+    try {
+      const { task_id } = await fromTemplate.mutateAsync({
+        template_id: template.id,
+        title: values.title.trim(),
+        project_id: values.project_id || null,
+        assignee_id: values.assignee_id || null,
+        start_date: startDate,
+        request_id: requestId,
+      });
+      // What the person changed on top of the template.
+      const patch: TaskUpdatePayload = {};
+      if (dueAtIso) patch.due_at = dueAtIso;
+      if (values.description?.trim()) patch.description = values.description.trim();
+      if (values.priority !== item.priority) patch.priority = values.priority as TaskPriority;
+      if (values.status !== "TODO") patch.status = values.status as TaskStatus;
+      if (recurrence) patch.recurrence = recurrence;
+      if (Object.keys(patch).length) {
+        try {
+          await updateTask.mutateAsync({ taskId: task_id, payload: patch });
+        } catch (err) {
+          toast({
+            type: "error",
+            title: "Tarefa criada, mas alguns campos não foram aplicados",
+            description: err instanceof Error ? err.message : "Ajuste na tarefa.",
+          });
+        }
+      }
+      void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      toast({
+        type: "success",
+        title: "Tarefa criada a partir do modelo",
+        description: `${values.title.trim()} · checklist com ${item.checklist.length} itens`,
+      });
+      onClose();
+    } catch (err) {
+      toast({ type: "error", title: "Não conseguimos salvar sua tarefa", description: err instanceof Error ? err.message : "Tente novamente." });
+    }
+  };
+
   const onSubmit = (values: CreateTaskForm) => {
-    if (createTask.isPending) return;
+    if (createTask.isPending || fromTemplate.isPending) return;
 
     let dueAtIso: string | null = null;
     if (values.dueDate) {
@@ -97,6 +174,11 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
       if (!Number.isNaN(localDate.getTime())) {
         dueAtIso = localDate.toISOString();
       }
+    }
+
+    if (template) {
+      void submitFromTemplate(values, dueAtIso);
+      return;
     }
 
     createTask.mutate(
@@ -174,6 +256,43 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
             </div>
 
             <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4" noValidate>
+              {(taskTemplates.data?.length ?? 0) > 0 && (
+                <div>
+                  <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                    <LayoutTemplate className="h-3.5 w-3.5" aria-hidden="true" />
+                    Começar de um modelo (opcional)
+                  </p>
+                  <div role="group" aria-label="Modelos de tarefa" className="flex max-h-[5.25rem] flex-wrap gap-2 overflow-y-auto">
+                    {taskTemplates.data?.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        aria-pressed={t.id === templateId}
+                        onClick={() => pickTemplate(t.id)}
+                        className={cn(
+                          "min-h-9 shrink-0 rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer",
+                          t.id === templateId
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-primary-subtle)] text-[var(--accent-primary)]"
+                            : "border-[var(--border-default)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]",
+                        )}
+                      >
+                        {t.name}
+                      </button>
+                    ))}
+                  </div>
+                  {template && (
+                    <p className="mt-1.5 flex items-start gap-1.5 text-[11px] text-[var(--text-muted)]">
+                      <CheckSquare className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        Vem com checklist de {template.items[0].checklist.length} itens
+                        {(template.items[0].required_checklist?.length ?? 0) > 0 &&
+                          ` (${template.items[0].required_checklist?.length} obrigatórios para concluir)`}
+                        {!dueDateValue && ` · prazo sugerido: daqui a ${template.items[0].offset_days} dia(s)`}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
               <Input
                 label="Título *"
                 placeholder="Ex.: Confirmar transporte e documentação"
@@ -299,8 +418,8 @@ export function CreateTaskModal({ open, onClose, defaultProjectId, onImport }: C
                 <Button type="button" variant="secondary" onClick={onClose}>
                   Cancelar
                 </Button>
-                <Button type="submit" variant="primary" loading={createTask.isPending}>
-                  Criar tarefa
+                <Button type="submit" variant="primary" loading={createTask.isPending || fromTemplate.isPending}>
+                  {template ? "Criar do modelo" : "Criar tarefa"}
                 </Button>
               </div>
             </form>
