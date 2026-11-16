@@ -144,3 +144,13 @@
   }
 }
 
+
+/* Modo TV: endless ticker (content is rendered twice; moving by half loops seamlessly) */
+@keyframes pulse-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}

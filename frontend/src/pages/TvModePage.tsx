@@ -13,7 +13,21 @@ import { cn } from "@/shared/lib/cn";
 import { CountUp, UserAvatar } from "@/shared/ui";
 
 const SCENE_MS = 12_000;
-const PER_PAGE = 6;
+const PER_PAGE_WIDE = 6;
+const PER_PAGE_NARROW = 1; // phones / portrait screens: one big card at a time
+
+function useNarrow(): boolean {
+  const query = "(max-width: 767px), (orientation: portrait) and (max-width: 1024px)";
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return Boolean(narrow);
+}
 const REFRESH_MS = 60_000;
 
 type SceneKey = "overdue" | "today" | "d1" | "d3" | "d5" | "d7";
@@ -85,7 +99,8 @@ const TIME = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digi
 const SHORT = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
 
 /** Card grid that fills the screen for any amount of cards (1 big hero card ... 3x2). */
-function gridFor(count: number): string {
+function gridFor(count: number, narrow = false): string {
+  if (narrow) return count <= 1 ? "grid-cols-1 grid-rows-1" : "grid-cols-1 grid-rows-2";
   if (count <= 1) return "grid-cols-1 grid-rows-1 mx-auto w-full max-w-[62vw]";
   if (count === 2) return "grid-cols-2 grid-rows-1";
   if (count === 3) return "grid-cols-3 grid-rows-1";
@@ -151,10 +166,15 @@ function TaskTile({
   const reduce = useReducedMotion();
   return (
     <motion.article
-      layout
       initial={reduce ? false : { opacity: 0, y: 28, scale: 0.96 }}
       animate={reduce ? { opacity: 1 } : { opacity: 1, y: [0, -7, 0], scale: 1 }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, y: -20, scale: 0.97 }}
+      // The exit has its own finite transition: the idle float repeats forever and would
+      // otherwise keep exiting cards alive (they piled up and squeezed the new ones).
+      exit={
+        reduce
+          ? { opacity: 0, transition: { duration: 0.2 } }
+          : { opacity: 0, y: -20, scale: 0.97, transition: { duration: 0.3, repeat: 0 } }
+      }
       transition={{
         opacity: { duration: 0.55, delay: reduce ? 0 : index * 0.08 },
         scale: { duration: 0.55, delay: reduce ? 0 : index * 0.08, ease: [0.22, 1, 0.36, 1] },
@@ -245,17 +265,19 @@ export function TvModePage() {
     // the day changes the buckets: recompute when data refreshes (every minute)
   }, [digest.data]);
 
+  const narrow = useNarrow();
   const pages = useMemo(() => {
     const out: { scene: SceneKey; items: TaskItem[]; page: number; pages: number }[] = [];
     if (!digest.data) return out;
     (["overdue", "today", "d1", "d3", "d5", "d7"] as SceneKey[]).forEach((scene) => {
       const items = buckets[scene];
       if (items.length === 0) return; // only windows that have work
-      const total = Math.ceil(items.length / PER_PAGE);
-      for (let p = 0; p < total; p++) out.push({ scene, items: items.slice(p * PER_PAGE, (p + 1) * PER_PAGE), page: p + 1, pages: total });
+      const per = narrow ? PER_PAGE_NARROW : PER_PAGE_WIDE;
+      const total = Math.ceil(items.length / per);
+      for (let p = 0; p < total; p++) out.push({ scene, items: items.slice(p * per, (p + 1) * per), page: p + 1, pages: total });
     });
     return out;
-  }, [buckets, digest.data]);
+  }, [buckets, digest.data, narrow]);
 
   // `cycle` always advances (even with a single page) so each scene replays its entrance.
   const [cycle, setCycle] = useState(0);
@@ -303,6 +325,8 @@ export function TvModePage() {
   }, [exit, next, prev, toggleFullscreen]);
 
   const ticker = [...buckets.overdue, ...buckets.today, ...buckets.d1, ...buckets.d3, ...buckets.d5, ...buckets.d7];
+  // constant reading speed: ~7 characters per second, never faster than 20s per lap
+  const tickerSeconds = Math.max(20, Math.round(ticker.reduce((n, t) => n + t.title.length + 24, 0) / 7));
   const meta = current ? SCENES[current.scene] : SCENES.today;
   const SceneIcon = meta.icon;
   const kpis = [
@@ -357,7 +381,7 @@ export function TvModePage() {
       </header>
 
       {/* KPIs */}
-      <section aria-label="Indicadores" className="relative grid grid-cols-6 gap-[1.2vw] px-[3vw] pt-[3vh]">
+      <section aria-label="Indicadores" className="relative grid grid-cols-3 gap-2 px-[3vw] pt-[3vh] md:grid-cols-6 md:gap-[1.2vw]">
         {kpis.map((k) => (
           <div key={k.label} className="rounded-3xl border border-white/10 bg-white/[0.04] px-[1.6vw] py-[1.8vh] backdrop-blur-md">
             <p className="truncate text-[1.5vh] font-semibold uppercase tracking-[0.14em] text-slate-400">{k.label}</p>
@@ -410,20 +434,26 @@ export function TvModePage() {
               Nada atrasado nem vencendo nos próximos 7 dias. ✨
             </motion.p>
           ) : (
-            <div className={cn("grid h-full gap-[1.5vw]", gridFor(current?.items.length ?? 0))}>
-              <AnimatePresence mode="popLayout">
-                {current?.items.map((t, i) => (
-                  <TaskTile
-                    key={`${cycle}-${current.scene}-${current.page}-${t.id}`}
-                    task={t}
-                    scene={current.scene}
-                    avatar={t.assignee ? avatars.get(t.assignee.id) : null}
-                    index={i}
-                    hero={current.items.length === 1}
-                  />
-                ))}
-              </AnimatePresence>
-            </div>
+            <AnimatePresence mode="wait">
+              {current && (
+                <motion.div
+                  key={`${cycle}-${current.scene}-${current.page}`}
+                  exit={{ opacity: 0, transition: { duration: 0.35 } }}
+                  className={cn("grid h-full gap-[1.5vw]", narrow && "gap-[2vh]", gridFor(current.items.length, narrow))}
+                >
+                  {current.items.map((t, i) => (
+                    <TaskTile
+                      key={t.id}
+                      task={t}
+                      scene={current.scene}
+                      avatar={t.assignee ? avatars.get(t.assignee.id) : null}
+                      index={i}
+                      hero={current.items.length === 1}
+                    />
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
           )}
         </div>
 
@@ -444,11 +474,12 @@ export function TvModePage() {
       {/* Ticker */}
       <footer className="relative mt-[2vh] overflow-hidden border-t border-white/10 bg-black/30 py-[1.6vh]">
         {ticker.length > 0 ? (
-          <motion.div
-            className="flex w-max gap-12 whitespace-nowrap pl-[100vw] text-[2vh] text-slate-300"
-            animate={reduce ? undefined : { x: ["0%", "-100%"] }}
-            transition={{ duration: Math.max(30, ticker.length * 6), repeat: Infinity, ease: "linear" }}
+          <div
+            className="flex w-max whitespace-nowrap text-[2vh] text-slate-300"
+            style={reduce ? undefined : { animation: `pulse-marquee ${tickerSeconds}s linear infinite` }}
           >
+            {[0, 1].map((copy) => (
+            <div key={copy} aria-hidden={copy === 1} className="flex shrink-0 gap-12 pr-12">
             {ticker.map((t) => (
               <span key={t.id} className="inline-flex items-center gap-2">
                 <span className={t.deadline_state === "OVERDUE" ? "text-rose-300" : buckets.today.includes(t) ? "text-amber-300" : "text-cyan-300"}>●</span>
@@ -465,7 +496,9 @@ export function TvModePage() {
                 {t.assignee && <span className="text-slate-500">— {t.assignee.full_name.split(" ")[0]}</span>}
               </span>
             ))}
-          </motion.div>
+            </div>
+            ))}
+          </div>
         ) : (
           <p className="text-center text-[2vh] text-slate-400">Tudo em dia por aqui. Bom trabalho, equipe! ✨</p>
         )}
