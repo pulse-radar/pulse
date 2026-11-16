@@ -99,6 +99,26 @@ Verifique em **Workers → pulse-cron → Logs** as linhas `tick -> 200` a cada 
 - [ ] Importar um texto e um CSV pequeno; conferir a prévia e confirmar.
 - [ ] Logs do `pulse-cron` com `tick -> 200`.
 
+## 7. Vigia, avisos e recursos sem configuração extra
+
+- **Vigia de produção** (`.github/workflows/watchdog.yml`): a cada 20 min confere se a API e o site
+  respondem e se os dois estão no último commit de `main` (40 min de tolerância). Se não, a execução
+  falha e o **GitHub manda e-mail** — funciona mesmo com o PULSE fora do ar. Rodar na hora:
+  *Actions → Vigia de produção → Run workflow*.
+- **Aviso de dentro do PULSE:** o tick compara a versão do site com a da API a cada 10 min; se ficarem
+  diferentes por 30 min, quem está em `PLATFORM_ADMIN_EMAILS` recebe WhatsApp + e-mail (e outro quando
+  normaliza). Na prática: Render → pulse-api → **Manual Deploy → Deploy latest commit**.
+- **Erros do app:** erros no navegador e falhas 500 da API ficam em *Configurações → Erros do app*.
+- **Notificações no aparelho (Web Push):** as chaves VAPID são geradas sozinhas no primeiro uso e
+  guardadas na tabela `system_settings`. Opcional: fixe com `VAPID_PRIVATE_KEY` / `VAPID_PUBLIC_KEY`.
+  No iPhone, só funciona com o PULSE instalado na tela de início (iOS 16.4+).
+- **Agenda (Google/Outlook/iPhone):** link ICS privado por pessoa em *Meu perfil*; servido em
+  `/api/v1/calendar/feed/<segredo>.ics` (o banco guarda só o hash). O Google atualiza a cada poucas horas.
+- **Verificação em duas etapas:** código por WhatsApp ou e-mail; se o WhatsApp estiver fora, vai por
+  e-mail. Para ninguém ficar trancado, mantenha o e-mail (Brevo) configurado.
+- **Exportar:** Excel pela API (`/api/v1/exports/tasks.xlsx`) e PDF pela página de impressão
+  (`/print/tasks`).
+
 ## Limites do plano gratuito
 
 - **Cloudflare Workers (frontend):** 100 mil requisições/dia no plano free — só chamadas `/api` contam (arquivos estáticos são ilimitados); corpo de requisição até 100 MB, então uploads seguem o limite do PULSE (10 MB).
