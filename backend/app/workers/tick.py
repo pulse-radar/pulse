@@ -100,6 +100,16 @@ async def run_tick(budget_seconds: float = 25.0) -> dict:
             logger.exception("Tick: WhatsApp batch failed")
             result["whatsapp"] = "error"
         try:
+            from app.core.database import async_session_factory
+            from app.services.push import process_push_deliveries
+
+            async with async_session_factory() as session:
+                async with session.begin():
+                    result["push"] = await process_push_deliveries(session)
+        except Exception:  # noqa: BLE001
+            logger.exception("Tick: push batch failed")
+            result["push"] = "error"
+        try:
             result["weekly_report"] = await _send_weekly_reports()
         except Exception:  # noqa: BLE001
             logger.exception("Tick: weekly report failed")

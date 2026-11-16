@@ -1,5 +1,5 @@
 /* PULSE service worker: fast start and offline shell. API calls are never cached. */
-const VERSION = "pulse-v1";
+const VERSION = "pulse-v2";
 const SHELL = `${VERSION}-shell`;
 const STATIC = `${VERSION}-static`;
 
@@ -73,6 +73,41 @@ self.addEventListener("fetch", (event) => {
         })
         .catch(() => hit);
       return hit || refresh;
+    }),
+  );
+});
+
+// Notifications (Web Push): reminders, assignments and approvals even with the app closed.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "PULSE", {
+      body: data.body || "",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: data.tag || undefined,
+      renotify: Boolean(data.tag),
+      data: { url: data.url || "/dashboard" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/dashboard", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      const open = wins.find((w) => w.url.startsWith(self.location.origin));
+      if (open) {
+        open.navigate(target).catch(() => undefined);
+        return open.focus();
+      }
+      return self.clients.openWindow(target);
     }),
   );
 });

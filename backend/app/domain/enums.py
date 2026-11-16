@@ -50,6 +50,7 @@ class NotificationChannel(StrEnum):
     IN_APP = "IN_APP"
     WHATSAPP = "WHATSAPP"
     EMAIL = "EMAIL"
+    PUSH = "PUSH"
 
 
 class NotificationStatus(StrEnum):

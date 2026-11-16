@@ -246,6 +246,18 @@ class NotificationService:
             )
         await self.session.flush()
 
+        if result.status == NotificationStatus.SENT and result.external_id:
+            from app.services.push import enqueue_push_delivery
+
+            await enqueue_push_delivery(
+                self.session,
+                organization_id=self.organization_id,
+                user_id=user_id,
+                notification_id=UUID(result.external_id),
+                idempotency_key=idempotency_key,
+                reminder_id=reminder_id,
+            )
+
         if pref.whatsapp_enabled and result.status == NotificationStatus.SENT and result.external_id:
             from app.services.whatsapp import enqueue_whatsapp_delivery
 

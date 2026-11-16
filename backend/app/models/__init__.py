@@ -16,6 +16,7 @@ from app.models.notification import (
 from app.models.organization import Membership, Organization
 from app.models.project import Project, ProjectMember, ProjectTeam
 from app.models.project_template import ProjectTemplate
+from app.models.push import PushSubscription, SystemSetting
 from app.models.task import (
     Task,
     TaskAssignee,
@@ -33,6 +34,8 @@ from app.models.whatsapp import WhatsAppGroupLink, WhatsAppInboundMessage
 
 __all__ = [
     "Base",
+    "PushSubscription",
+    "SystemSetting",
     "AppError",
     "User",
     "PasswordResetToken",

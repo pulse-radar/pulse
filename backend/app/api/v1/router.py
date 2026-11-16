@@ -14,6 +14,7 @@ from app.api.v1.notifications import router as notifications_router
 from app.api.v1.organizations import router as organizations_router
 from app.api.v1.project_templates import router as project_templates_router
 from app.api.v1.projects import router as projects_router
+from app.api.v1.push import router as push_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.search import router as search_router
 from app.api.v1.teams import router as teams_router
@@ -42,3 +43,4 @@ api_v1_router.include_router(attachments_router)
 api_v1_router.include_router(audit_router)
 api_v1_router.include_router(errors_router)
 api_v1_router.include_router(approvals_router)
+api_v1_router.include_router(push_router)
