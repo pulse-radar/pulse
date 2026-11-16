@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { env } from "@/shared/config/env";
 import { ApiClientError, apiRequest } from "@/shared/lib/api-client";
+import { uploadForm } from "@/shared/lib/upload";
 
 import type {
   AnalyzePayload,
@@ -61,60 +61,22 @@ export function useImportItems(jobId: string | undefined, enabled: boolean) {
   });
 }
 
-/**
- * Multipart upload through XMLHttpRequest so the UI can show real upload progress
- * (fetch has no upload progress events). Cookies are sent; a 401 triggers one refresh.
- */
+/** Multipart upload with real progress (shared helper; 401 refreshes the session once). */
 export function uploadImportFile(
   file: File,
   defaultProjectId: string | null,
   onProgress: (pct: number) => void,
-  retried = false,
 ): Promise<ImportJob> {
-  return new Promise((resolve, reject) => {
-    const form = new FormData();
-    form.append("file", file);
-    if (defaultProjectId) form.append("default_project_id", defaultProjectId);
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${env.apiUrl}${BASE}`);
-    xhr.withCredentials = true;
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onerror = () =>
-      reject(new ApiClientError("NETWORK_ERROR", "Falha de conexão durante o envio. Tente novamente.", 0));
-    xhr.onload = async () => {
-      let payload: { code?: string; message?: string } | null = null;
-      try {
-        payload = JSON.parse(xhr.responseText);
-      } catch {
-        payload = null;
-      }
-      if (xhr.status === 401 && !retried) {
-        const refreshed = await fetch(`${env.apiUrl}/api/v1/auth/refresh`, {
-          method: "POST",
-          credentials: "include",
-        }).then((r) => r.ok, () => false);
-        if (refreshed) {
-          uploadImportFile(file, defaultProjectId, onProgress, true).then(resolve, reject);
-          return;
-        }
-        window.dispatchEvent(new CustomEvent("pulse:unauthorized"));
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && payload) {
-        resolve(payload as unknown as ImportJob);
-      } else {
-        reject(
-          new ApiClientError(
-            payload?.code ?? "HTTP_ERROR",
-            payload?.message ?? "Não foi possível enviar o arquivo.",
-            xhr.status,
-          ),
-        );
-      }
-    };
-    xhr.send(form);
-  });
+  return uploadForm<ImportJob>(
+    BASE,
+    () => {
+      const form = new FormData();
+      form.append("file", file);
+      if (defaultProjectId) form.append("default_project_id", defaultProjectId);
+      return form;
+    },
+    onProgress,
+  ).promise;
 }
 
 export function useCreateTextImport() {

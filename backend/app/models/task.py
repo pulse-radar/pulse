@@ -143,14 +143,25 @@ class TaskComment(UUIDMixin, TenantMixin, TimestampMixin, Base):
 
 
 class TaskAttachment(UUIDMixin, TenantMixin, TimestampMixin, Base):
+    """File attached to a task, a task comment or a project (bytes live in StorageProvider)."""
+
     __tablename__ = "task_attachments"
 
-    task_id: Mapped[UUID] = mapped_column(
+    task_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("tasks.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
+    comment_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("task_comments.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    project_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    extension: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     uploaded_by: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),

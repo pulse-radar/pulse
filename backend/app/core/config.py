@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     password_reset_token_minutes: int = Field(default=30, ge=5, le=1440)
     password_reset_max_per_hour: int = Field(default=3, ge=1, le=20)
 
+    # --- Attachments (tasks, comments, projects) ---
+    attachment_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+
     # --- Smart Import (Phase 05) ---
     # External AI only receives document content when ALL are true:
     # ai_provider != "none", ai_api_key set, and import_ai_external_enabled.

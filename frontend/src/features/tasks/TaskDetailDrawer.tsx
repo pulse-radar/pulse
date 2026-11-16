@@ -16,9 +16,12 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
+import { useQuery } from "@tanstack/react-query";
+
+import { AttachmentsPanel, type Attachment } from "@/features/attachments/AttachmentsPanel";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useTeams } from "@/features/teams/api";
-import { ApiError } from "@/shared/lib/api-client";
+import { ApiError, apiRequest } from "@/shared/lib/api-client";
 import { cn } from "@/shared/lib/cn";
 import { Button, DeadlineBadge, useToast, type DeadlineState } from "@/shared/ui";
 
@@ -50,7 +53,7 @@ import {
 import { RecurrencePicker, type RecurrenceRule } from "./RecurrencePicker";
 import type { TaskItem, TaskPriority, TaskStatus } from "./types";
 
-type DrawerTab = "overview" | "checklist" | "dependencies" | "comments" | "activities";
+type DrawerTab = "overview" | "checklist" | "attachments" | "dependencies" | "comments" | "activities";
 
 function toDateTimeLocal(iso: string | null): string {
   if (!iso) return "";
@@ -100,6 +103,11 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
   const task = liveTask ?? initialTask;
 
   const [tab, setTab] = useState<DrawerTab>("overview");
+  const attachmentsQuery = useQuery({
+    queryKey: ["attachments", "task", initialTask?.id],
+    queryFn: () => apiRequest<Attachment[]>(`/api/v1/tasks/${initialTask?.id}/attachments`),
+    enabled: Boolean(initialTask?.id),
+  });
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<TaskStatus>("TODO");
@@ -335,6 +343,7 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
       label: "Checklist",
       badge: task && task.checklist_total > 0 ? `${task.checklist_completed}/${task.checklist_total}` : undefined,
     },
+    { id: "attachments", label: "Anexos", badge: attachmentsQuery.data?.length || undefined },
     {
       id: "dependencies",
       label: "Dependências",
@@ -1036,6 +1045,8 @@ export function TaskDetailDrawer({ task: initialTask, onClose }: TaskDetailDrawe
                   </ul>
                 </div>
               )}
+
+              {tab === "attachments" && task && <AttachmentsPanel owner={{ kind: "task", id: task.id }} canWrite={canWrite} />}
 
               {tab === "activities" && (
                 <ul className="space-y-2.5">

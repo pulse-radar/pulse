@@ -2,11 +2,13 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   Clock,
   FileUp,
   FolderKanban,
   LayoutGrid,
   LayoutTemplate,
+  Paperclip,
   List,
   Plus,
   Users,
@@ -14,6 +16,9 @@ import {
 import { useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 
+import { useQuery } from "@tanstack/react-query";
+
+import { AttachmentsPanel, type Attachment } from "@/features/attachments/AttachmentsPanel";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useSaveAsTemplate } from "@/features/projects/ProjectTemplates";
 import { useProject, useTasks } from "@/features/tasks/api";
@@ -21,6 +26,7 @@ import { KanbanBoard } from "@/features/tasks/KanbanBoard";
 import { TaskCard } from "@/features/tasks/TaskCard";
 import { TaskDetailDrawer } from "@/features/tasks/TaskDetailDrawer";
 import type { TaskItem } from "@/features/tasks/types";
+import { apiRequest } from "@/shared/lib/api-client";
 import { Button, Card, EmptyState, Skeleton, useToast } from "@/shared/ui";
 
 export function ProjectDetailPage() {
@@ -30,6 +36,12 @@ export function ProjectDetailPage() {
   const canWrite = (organization?.role ?? "MEMBER") !== "VIEWER";
   const isAdmin = organization?.role === "OWNER" || organization?.role === "ADMIN";
   const saveTemplate = useSaveAsTemplate();
+  const [showFiles, setShowFiles] = useState(false);
+  const projectFiles = useQuery({
+    queryKey: ["attachments", "project", projectId],
+    queryFn: () => apiRequest<Attachment[]>(`/api/v1/projects/${projectId}/attachments`),
+    enabled: Boolean(projectId),
+  });
   const { toast } = useToast();
   const { openCreateTask } = useOutletContext<{ openCreateTask: () => void }>();
 
@@ -223,6 +235,31 @@ export function ProjectDetailPage() {
           ))}
         </div>
       )}
+
+      <Card className="p-0">
+        <button
+          type="button"
+          onClick={() => setShowFiles((v) => !v)}
+          aria-expanded={showFiles}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer"
+        >
+          <span className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+            <Paperclip className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            Arquivos do projeto
+            {(projectFiles.data?.length ?? 0) > 0 && (
+              <span className="rounded-full bg-[var(--bg-surface-muted)] px-2 py-0.5 font-mono text-xs text-[var(--text-secondary)]">
+                {projectFiles.data?.length}
+              </span>
+            )}
+          </span>
+          <ChevronDown className={`h-4 w-4 text-[var(--text-muted)] transition-transform ${showFiles ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
+        {showFiles && (
+          <div className="border-t border-[var(--border-subtle)] p-4">
+            <AttachmentsPanel owner={{ kind: "project", id: project.id }} canWrite={canWrite} />
+          </div>
+        )}
+      </Card>
 
       {tasksQuery.isLoading ? (
         <Skeleton className="h-64" />
