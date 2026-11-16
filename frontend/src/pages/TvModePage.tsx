@@ -16,7 +16,18 @@ const SCENE_MS = 12_000;
 const PER_PAGE = 6;
 const REFRESH_MS = 60_000;
 
-type SceneKey = "overdue" | "today" | "upcoming";
+type SceneKey = "overdue" | "today" | "d1" | "d3" | "d5" | "d7";
+
+/** Same horizons as the reminders: tomorrow, up to 3, up to 5 and up to 7 days ahead. */
+const HORIZONS: { key: SceneKey; from: number; to: number }[] = [
+  { key: "d1", from: 1, to: 1 },
+  { key: "d3", from: 2, to: 3 },
+  { key: "d5", from: 4, to: 5 },
+  { key: "d7", from: 6, to: 7 },
+];
+
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const daysAhead = (iso: string, now: Date) => Math.round((startOfDay(new Date(iso)) - startOfDay(now)) / 86_400_000);
 
 const SCENES: Record<SceneKey, { title: string; empty: string; icon: typeof Flame; tone: string; glow: string; bar: string }> = {
   overdue: {
@@ -35,13 +46,37 @@ const SCENES: Record<SceneKey, { title: string; empty: string; icon: typeof Flam
     glow: "shadow-[0_0_60px_-12px_rgba(251,191,36,0.5)] border-amber-300/30",
     bar: "bg-amber-300",
   },
-  upcoming: {
-    title: "Próximos dias",
-    empty: "Agenda livre nos próximos dias.",
+  d1: {
+    title: "Amanhã",
+    empty: "Nada vence amanhã.",
+    icon: CalendarClock,
+    tone: "text-yellow-200",
+    glow: "shadow-[0_0_60px_-12px_rgba(253,224,71,0.45)] border-yellow-200/30",
+    bar: "bg-yellow-200",
+  },
+  d3: {
+    title: "Em até 3 dias",
+    empty: "Nada vence em até 3 dias.",
     icon: CalendarClock,
     tone: "text-cyan-300",
     glow: "shadow-[0_0_60px_-12px_rgba(34,211,238,0.5)] border-cyan-300/30",
     bar: "bg-cyan-300",
+  },
+  d5: {
+    title: "Em até 5 dias",
+    empty: "Nada vence em até 5 dias.",
+    icon: CalendarClock,
+    tone: "text-violet-300",
+    glow: "shadow-[0_0_60px_-12px_rgba(167,139,250,0.5)] border-violet-300/30",
+    bar: "bg-violet-300",
+  },
+  d7: {
+    title: "Em até 7 dias",
+    empty: "Nada vence em até 7 dias.",
+    icon: CalendarClock,
+    tone: "text-slate-300",
+    glow: "shadow-[0_0_60px_-12px_rgba(148,163,184,0.45)] border-slate-300/25",
+    bar: "bg-slate-300",
   },
 };
 
@@ -59,6 +94,7 @@ function dueLabel(task: TaskItem, scene: SceneKey): string {
     return task.overdue_seconds && task.overdue_seconds < 86400 ? `Atrasada desde ${TIME.format(due)}` : `${days} dia${days > 1 ? "s" : ""} de atraso`;
   }
   if (scene === "today") return task.due_has_time ? `Até ${TIME.format(due)}` : "Hoje (dia todo)";
+  if (scene === "d1") return task.due_has_time ? `Amanhã · ${TIME.format(due)}` : "Amanhã (dia todo)";
   return SHORT.format(due).replace(".", "") + (task.due_has_time ? ` · ${TIME.format(due)}` : "");
 }
 
@@ -140,7 +176,7 @@ export function TvModePage() {
 
   const digest = useQuery({
     queryKey: ["tv", "digest"],
-    queryFn: () => apiRequest<OperationalDigest>("/api/v1/calendar/digest?period=daily"),
+    queryFn: () => apiRequest<OperationalDigest>("/api/v1/calendar/digest?period=weekly"),
     refetchInterval: REFRESH_MS,
     refetchIntervalInBackground: true,
   });
@@ -150,23 +186,34 @@ export function TvModePage() {
     [members.data],
   );
 
-  const pages = useMemo(() => {
+  const buckets = useMemo(() => {
     const d = digest.data;
+    const map: Record<SceneKey, TaskItem[]> = { overdue: [], today: [], d1: [], d3: [], d5: [], d7: [] };
+    if (!d) return map;
+    map.overdue = d.overdue;
+    map.today = d.due_today;
+    const ref = new Date();
+    for (const t of d.upcoming) {
+      if (t.status === "DONE" || !t.due_at) continue;
+      const ahead = daysAhead(t.due_at, ref);
+      const h = HORIZONS.find((x) => ahead >= x.from && ahead <= x.to);
+      if (h) map[h.key].push(t);
+    }
+    return map;
+    // the day changes the buckets: recompute when data refreshes (every minute)
+  }, [digest.data]);
+
+  const pages = useMemo(() => {
     const out: { scene: SceneKey; items: TaskItem[]; page: number; pages: number }[] = [];
-    if (!d) return out;
-    const upcoming = d.upcoming.filter((t) => t.status !== "DONE");
-    (
-      [
-        ["overdue", d.overdue],
-        ["today", d.due_today],
-        ["upcoming", upcoming],
-      ] as [SceneKey, TaskItem[]][]
-    ).forEach(([scene, items]) => {
-      const total = Math.max(1, Math.ceil(items.length / PER_PAGE));
+    if (!digest.data) return out;
+    (["overdue", "today", "d1", "d3", "d5", "d7"] as SceneKey[]).forEach((scene) => {
+      const items = buckets[scene];
+      if (items.length === 0) return; // only windows that have work
+      const total = Math.ceil(items.length / PER_PAGE);
       for (let p = 0; p < total; p++) out.push({ scene, items: items.slice(p * PER_PAGE, (p + 1) * PER_PAGE), page: p + 1, pages: total });
     });
     return out;
-  }, [digest.data]);
+  }, [buckets, digest.data]);
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -216,10 +263,12 @@ export function TvModePage() {
   const meta = current ? SCENES[current.scene] : SCENES.today;
   const SceneIcon = meta.icon;
   const kpis = [
-    { label: "Atrasadas", value: d?.overdue.length ?? 0, tone: "text-rose-300" },
-    { label: "Vencem hoje", value: d?.due_today.length ?? 0, tone: "text-amber-300" },
-    { label: "Próximos 3 dias", value: d?.upcoming.length ?? 0, tone: "text-cyan-300" },
-    { label: "Em risco", value: d?.critical_risk.length ?? 0, tone: "text-violet-300" },
+    { label: "Atrasadas", value: buckets.overdue.length, tone: "text-rose-300" },
+    { label: "Hoje", value: buckets.today.length, tone: "text-amber-300" },
+    { label: "Amanhã", value: buckets.d1.length, tone: "text-yellow-200" },
+    { label: "Até 3 dias", value: buckets.d3.length, tone: "text-cyan-300" },
+    { label: "Até 5 dias", value: buckets.d5.length, tone: "text-violet-300" },
+    { label: "Até 7 dias", value: buckets.d7.length, tone: "text-slate-300" },
   ];
 
   return (
@@ -265,11 +314,11 @@ export function TvModePage() {
       </header>
 
       {/* KPIs */}
-      <section aria-label="Indicadores" className="relative grid grid-cols-4 gap-[1.5vw] px-[3vw] pt-[3vh]">
+      <section aria-label="Indicadores" className="relative grid grid-cols-6 gap-[1.2vw] px-[3vw] pt-[3vh]">
         {kpis.map((k) => (
           <div key={k.label} className="rounded-3xl border border-white/10 bg-white/[0.04] px-[1.6vw] py-[1.8vh] backdrop-blur-md">
-            <p className="text-[1.6vh] font-semibold uppercase tracking-[0.18em] text-slate-400">{k.label}</p>
-            <CountUp value={k.value} className={cn("mt-1 block font-mono text-[6vh] font-bold leading-none tabular-nums", k.tone)} />
+            <p className="truncate text-[1.5vh] font-semibold uppercase tracking-[0.14em] text-slate-400">{k.label}</p>
+            <CountUp value={k.value} className={cn("mt-1 block font-mono text-[5.4vh] font-bold leading-none tabular-nums", k.tone)} />
           </div>
         ))}
       </section>
@@ -287,7 +336,7 @@ export function TvModePage() {
               className={cn("flex items-center gap-3 text-[3.6vh] font-bold", meta.tone)}
             >
               <SceneIcon className="h-[3.6vh] w-[3.6vh]" aria-hidden="true" />
-              {meta.title}
+              {current || digest.isLoading ? meta.title : "Tudo em dia"}
               {current && current.pages > 1 && (
                 <span className="text-[2vh] font-medium text-slate-500">
                   {current.page}/{current.pages}
@@ -308,14 +357,14 @@ export function TvModePage() {
         <div className="mt-[2vh] min-h-0 flex-1">
           {digest.isLoading ? (
             <p className="text-[2.4vh] text-slate-400">Carregando o painel…</p>
-          ) : current && current.items.length === 0 ? (
+          ) : !current ? (
             <motion.p
-              key={`empty-${current.scene}`}
+              key="all-clear"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="flex h-full items-center justify-center text-[4vh] font-semibold text-slate-300"
+              className="flex h-full items-center justify-center text-center text-[4vh] font-semibold text-slate-300"
             >
-              {meta.empty}
+              Nada atrasado nem vencendo nos próximos 7 dias. ✨
             </motion.p>
           ) : (
             <div className="grid h-full grid-cols-3 grid-rows-2 gap-[1.5vw]">

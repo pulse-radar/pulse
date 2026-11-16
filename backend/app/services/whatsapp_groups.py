@@ -23,7 +23,14 @@ from app.models.whatsapp import WhatsAppGroupLink
 logger = logging.getLogger("pulse.whatsapp.groups")
 
 TARGET_TYPES = ("TEAM", "PROJECT", "ORGANIZATION")  # ORGANIZATION = whole workspace (e.g. managers)
-UPCOMING_DAYS = 3
+UPCOMING_DAYS = 7
+# Same horizons as the reminders: tomorrow, up to 3, up to 5 and up to 7 days ahead.
+HORIZONS: list[tuple[str, str, str, int, int]] = [
+    ("d1", "🟡", "Amanhã", 1, 1),
+    ("d3", "🔵", "Em até 3 dias", 2, 3),
+    ("d5", "🟣", "Em até 5 dias", 4, 5),
+    ("d7", "⚪", "Em até 7 dias", 6, 7),
+]
 MAX_PER_SECTION = 8
 MAX_PER_SECTION_GENERAL = 15
 WEEKDAYS_PT = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
@@ -103,7 +110,7 @@ async def collect_digest(session: AsyncSession, link: WhatsAppGroupLink, now: da
             if name:
                 contexts[t.id] = name
 
-    out: dict[str, list[DigestItem]] = {"overdue": [], "today": [], "upcoming": []}
+    out: dict[str, list[DigestItem]] = {"overdue": [], "today": [], **{key: [] for key, *_ in HORIZONS}}
     for t in tasks:
         due_local = _utc(t.due_at).astimezone(tz)
         item = DigestItem(t.title, owners.get(t.id), due_local, bool(t.due_has_time), contexts.get(t.id))
@@ -113,7 +120,11 @@ async def collect_digest(session: AsyncSession, link: WhatsAppGroupLink, now: da
         elif due_local.date() == today:
             out["today"].append(item)
         else:
-            out["upcoming"].append(item)
+            days = (due_local.date() - today).days
+            for key, _emoji, _title, lo, hi in HORIZONS:
+                if lo <= days <= hi:
+                    out[key].append(item)
+                    break
     return out
 
 
@@ -147,12 +158,14 @@ def format_digest(
         sections["today"],
         lambda i: f"{i.title} — {_first_name(i.owner)}" + (f" até {i.due_local:%H:%M}" if i.has_time else ""),
     )
-    section(
-        "🟡",
-        f"Próximos {UPCOMING_DAYS} dias",
-        sections["upcoming"],
-        lambda i: f"{i.title} — {_first_name(i.owner)} ({WEEKDAYS_PT[i.due_local.weekday()]} {i.due_local:%d/%m})",
-    )
+    for key, emoji, title, _lo, _hi in HORIZONS:
+        section(
+            emoji,
+            title,
+            sections.get(key, []),
+            lambda i: f"{i.title} — {_first_name(i.owner)} ({WEEKDAYS_PT[i.due_local.weekday()]} {i.due_local:%d/%m}"
+            + (f" {i.due_local:%H:%M})" if i.has_time else ")"),
+        )
     if not blocks:
         blocks.append("✅ Tudo em dia: nada atrasado nem vencendo nos próximos dias.")
     return "\n\n".join([header, *blocks, link_url])

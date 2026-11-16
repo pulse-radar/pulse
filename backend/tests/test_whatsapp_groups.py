@@ -43,7 +43,15 @@ async def test_link_team_group_and_daily_digest(client: AsyncClient, db_session:
     team_id, user_id = await _team_with_task(client, tokens)
 
     now = datetime.now(SP)
-    for title, delta in (("Proposta atrasada", -2), ("Entrega de hoje", 0), ("Planejamento", 2), ("Longe", 20)):
+    for title, delta in (
+        ("Proposta atrasada", -2),
+        ("Entrega de hoje", 0),
+        ("Visita amanhã", 1),
+        ("Planejamento", 2),
+        ("Inventário", 5),
+        ("Treinamento", 7),
+        ("Longe", 20),
+    ):
         due = (now + timedelta(days=delta)).replace(hour=23, minute=30)
         if delta < 0:
             due = (now + timedelta(days=delta)).replace(hour=10)
@@ -93,7 +101,11 @@ async def test_link_team_group_and_daily_digest(client: AsyncClient, db_session:
     assert jid == "120363000000000001@g.us"
     assert "*PULSE — Time Comercial*" in text
     assert "🔴 *Atrasadas (1)*" in text and "Proposta atrasada — Ana" in text
-    assert "Entrega de hoje" in text and "Planejamento" in text and "Longe" not in text
+    assert "Entrega de hoje" in text and "Longe" not in text
+    assert "🟡 *Amanhã (1)*\n• Visita amanhã" in text
+    assert "🔵 *Em até 3 dias (1)*\n• Planejamento" in text
+    assert "🟣 *Em até 5 dias (1)*\n• Inventário" in text
+    assert "⚪ *Em até 7 dias (1)*\n• Treinamento" in text
 
     # Scheduled digest: once per day, only after 08:30, weekdays only
     row = await db_session.get(WhatsAppGroupLink, UUID(link["id"]))

@@ -141,7 +141,7 @@ export function WhatsAppGroupsCard({ available }: { available: boolean }) {
         <div>
           <h2 className="text-base font-bold">Grupos do WhatsApp</h2>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Um resumo diário com o que está atrasado, vence hoje e nos próximos 3 dias, direto no grupo da equipe.
+            Um resumo diário direto no grupo: atrasadas, hoje, amanhã e o que vence em até 3, 5 e 7 dias.
           </p>
         </div>
         {!adding && (
