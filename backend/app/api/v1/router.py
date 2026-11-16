@@ -5,6 +5,7 @@ from app.api.v1.audit import router as audit_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.calendar import router as calendar_router
 from app.api.v1.dashboard import router as dashboard_router
+from app.api.v1.errors import router as errors_router
 from app.api.v1.imports import router as imports_router
 from app.api.v1.invitations import router as invitations_router
 from app.api.v1.labels import router as labels_router
@@ -38,3 +39,4 @@ api_v1_router.include_router(weekly_report_router)
 api_v1_router.include_router(search_router)
 api_v1_router.include_router(attachments_router)
 api_v1_router.include_router(audit_router)
+api_v1_router.include_router(errors_router)

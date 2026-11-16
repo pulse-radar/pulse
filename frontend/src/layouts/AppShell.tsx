@@ -25,6 +25,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/features/auth/AuthProvider";
 import { PulseMark } from "@/features/auth/PulseLogo";
+import { ErrorBoundary } from "@/features/errors/ErrorBoundary";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { CreateTaskModal } from "@/features/tasks/CreateTaskModal";
 import { cn } from "@/shared/lib/cn";
@@ -406,7 +407,9 @@ export function AppShell() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
           >
-            <Outlet context={{ openCreateTask: () => setCreateTaskOpen(true) }} />
+            <ErrorBoundary key={location.pathname}>
+              <Outlet context={{ openCreateTask: () => setCreateTaskOpen(true) }} />
+            </ErrorBoundary>
           </motion.div>
         </main>
       </div>

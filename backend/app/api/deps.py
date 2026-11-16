@@ -82,6 +82,9 @@ async def get_current_auth(
     if org is None or not org.is_active:
         raise ForbiddenError(code="ORGANIZATION_INACTIVE", message="Organization is inactive.")
 
+    # Lets the 500 handler attach API failures to the right workspace.
+    request.state.organization_id = org.id
+    request.state.user_id = user.id
     exp = claims.get("exp")
     return AuthContext(
         user=user,
