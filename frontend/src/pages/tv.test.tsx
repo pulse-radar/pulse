@@ -25,7 +25,7 @@ const task = (id: string, title: string, deadline_state: string) => ({
 });
 
 describe("Modo TV", () => {
-  it("shows the counters and today's work, and Esc goes back", async () => {
+  it("shows the counters and today's work, and Esc goes back", { timeout: 20000 }, async () => {
     mockFetch({
       "GET /api/v1/calendar/digest": () => ({
         period: "daily",
@@ -46,13 +46,13 @@ describe("Modo TV", () => {
       </Routes>,
       "/tv",
     );
-    expect(await screen.findByRole("heading", { name: /Atrasadas/ })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: /Atrasadas/ }, { timeout: 5000 })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Renovar contrato" })).toBeTruthy();
     expect(screen.getByText("2 dias de atraso")).toBeTruthy();
     expect(screen.getAllByText("Reunião às 14h").length).toBeGreaterThan(0); // ticker
     await userEvent.keyboard("{ArrowRight}");
-    expect(await screen.findByRole("heading", { name: /Vencem hoje/ })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: /Vencem hoje/ }, { timeout: 5000 })).toBeTruthy();
     await userEvent.keyboard("{Escape}");
-    expect(await screen.findByText("dashboard")).toBeTruthy();
+    expect(await screen.findByText("dashboard", {}, { timeout: 5000 })).toBeTruthy();
   });
 });

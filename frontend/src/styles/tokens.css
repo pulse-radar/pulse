@@ -110,6 +110,11 @@
   --shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.12);
 
   /* Semantic Deadline States */
+  /* Workload bar segments (validated: lightness band, CVD, normal-vision floor) */
+  --load-overdue: #dc2626;
+  --load-today: #ca8a04;
+  --load-week: #6366f1;
+  --load-later: #0d9488;
   --state-normal-fg: #047857;
   --state-normal-bg: #ecfdf5;
   --state-normal-border: #a7f3d0;
@@ -180,6 +185,10 @@
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.7);
 
   /* Semantic Deadline States (Dark calibrated) */
+  --load-overdue: #e5484d;
+  --load-today: #a16207;
+  --load-week: #6366f1;
+  --load-later: #0d9488;
   --state-normal-fg: #34d399;
   --state-normal-bg: rgba(16, 185, 129, 0.12);
   --state-normal-border: rgba(52, 211, 153, 0.28);

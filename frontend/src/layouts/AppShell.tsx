@@ -9,6 +9,7 @@ import {
   FileUp,
   FolderKanban,
   LayoutDashboard,
+  Gauge,
   LogOut,
   UserRound,
   Menu,
@@ -38,6 +39,7 @@ interface NavItem {
 }
 
 const SETTINGS_ITEM: NavItem = { to: "/settings", label: "Configurações", icon: Settings };
+const MANAGER_ITEM: NavItem = { to: "/manager", label: "Painel do gestor", icon: Gauge };
 const PROFILE_ITEM: NavItem = { to: "/profile", label: "Meu perfil", icon: UserRound };
 
 const NAV_ITEMS: NavItem[] = [
@@ -92,6 +94,10 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   "/settings": {
     title: "Configurações",
     subtitle: "Administração do espaço de trabalho, WhatsApp e grupos",
+  },
+  "/manager": {
+    title: "Painel do gestor",
+    subtitle: "Carga de trabalho, atrasos e pontualidade da equipe",
   },
   "/profile": {
     title: "Meu perfil",
@@ -301,6 +307,7 @@ export function AppShell() {
                   Administração
                 </p>
               )}
+              <SideLink item={MANAGER_ITEM} collapsed={sidebarCollapsed} layoutGroup="sidebar-active" />
               <SideLink item={SETTINGS_ITEM} collapsed={sidebarCollapsed} layoutGroup="sidebar-active" />
             </>
           )}
@@ -469,6 +476,7 @@ export function AppShell() {
                   </motion.div>
                 ))}
                 <SideLink item={PROFILE_ITEM} collapsed={false} layoutGroup="drawer-active" />
+                {isAdmin && <SideLink item={MANAGER_ITEM} collapsed={false} layoutGroup="drawer-active" />}
                 {isAdmin && <SideLink item={SETTINGS_ITEM} collapsed={false} layoutGroup="drawer-active" />}
               </div>
 

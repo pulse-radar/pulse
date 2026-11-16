@@ -51,6 +51,9 @@ const SettingsPage = lazy(() =>
 const TvModePage = lazy(() =>
   import("@/pages/TvModePage").then((m) => ({ default: m.TvModePage })),
 );
+const ManagerPage = lazy(() =>
+  import("@/pages/ManagerPage").then((m) => ({ default: m.ManagerPage })),
+);
 const ProfilePage = lazy(() =>
   import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })),
 );
@@ -132,6 +135,7 @@ export function App() {
                       />
                       <Route path="/settings" element={<SettingsPage />} />
                       <Route path="/profile" element={<ProfilePage />} />
+                      <Route path="/manager" element={<ManagerPage />} />
                     </Route>
 
                     <Route path="*" element={<Navigate to="/dashboard" replace />} />

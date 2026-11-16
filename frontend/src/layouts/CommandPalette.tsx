@@ -5,6 +5,7 @@ import {
   CheckSquare,
   FileUp,
   FolderKanban,
+  Gauge,
   LayoutDashboard,
   LogOut,
   MonitorPlay,
@@ -140,6 +141,16 @@ export function CommandPalette({ open, onClose, onOpenCreateTask }: CommandPalet
       },
       ...(isAdmin
         ? [
+            {
+              id: "go-manager",
+              label: "Abrir Painel do gestor",
+              group: "Navegação",
+              icon: Gauge,
+              action: () => {
+                navigate("/manager");
+                onClose();
+              },
+            },
             {
               id: "go-settings",
               label: "Abrir Configurações (administração)",
