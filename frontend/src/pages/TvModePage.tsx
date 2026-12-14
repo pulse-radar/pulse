@@ -211,7 +211,14 @@ function TaskTile({
           {task.title}
         </h3>
         {task.project && (
-          <p className={cn("mt-[0.6vh] truncate text-slate-400", hero ? "text-[2.4vh]" : "text-[1.6vh]")}>{task.project.name}</p>
+          <div className={cn("mt-[1.2vh] inline-flex max-w-full items-center gap-2 rounded-xl border border-white/15 bg-white/[0.08] font-semibold text-white", hero ? "px-4 py-2 text-[2.5vh]" : "px-3 py-1.5 text-[1.8vh]")}>
+            <span
+              aria-hidden="true"
+              className="h-[1.1em] w-1.5 shrink-0 rounded-full"
+              style={{ backgroundColor: task.project.color, boxShadow: `0 0 14px ${task.project.color}` }}
+            />
+            <span className="truncate">{task.project.name}</span>
+          </div>
         )}
         {task.checklist_total > 0 && (
           <div className="mt-[1.2vh] flex items-center gap-3" aria-label={`Checklist ${task.checklist_completed} de ${task.checklist_total}`}>
