@@ -255,13 +255,17 @@ export function TaskCard({
           )}
 
           {!compact && task.project && (
-            <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
-              <FolderKanban
-                className="h-3.5 w-3.5"
-                style={{ color: task.project.color }}
-                aria-hidden="true"
-              />
-              <span className="truncate max-w-[140px]">{task.project.name}</span>
+            <span
+              className="inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-semibold"
+              style={{
+                color: task.project.color,
+                borderColor: `color-mix(in srgb, ${task.project.color} 38%, transparent)`,
+                backgroundColor: `color-mix(in srgb, ${task.project.color} 10%, transparent)`,
+              }}
+              title={`Projeto: ${task.project.name}`}
+            >
+              <FolderKanban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate max-w-[200px]">{task.project.name}</span>
             </span>
           )}
 
