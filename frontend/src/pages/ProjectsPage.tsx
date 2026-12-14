@@ -264,7 +264,7 @@ export function ProjectsPage() {
                         className="h-3.5 w-3.5 shrink-0 rounded-full"
                         style={{ backgroundColor: project.color }}
                       />
-                      <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      <h3 className="truncate text-base font-bold tracking-tight text-[var(--text-primary)]">
                         {project.name}
                       </h3>
                     </div>
