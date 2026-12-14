@@ -158,36 +158,40 @@ def find_duplicates(data: ImportItemData, ctx: OrgContext) -> list[DuplicateCand
         score = 1.0 if t.norm_title == title_n else SequenceMatcher(None, title_n, t.norm_title).ratio()
         if score < DUPLICATE_WEAK:
             continue
+        # Similarity is scoped to the destination project. The same workflow
+        # steps are intentionally reused across different projects and must not
+        # be treated as duplicates of one another.
+        if data.project_id != t.project_id:
+            continue
+
         reasons = ["Mesmo título" if score == 1.0 else f"Título semelhante ({round(score * 100)}%)"]
-        same_project = data.project_id is not None and data.project_id == t.project_id
+        reasons.append("Mesmo projeto")
         same_due = data.due_date is not None and data.due_date == _local_date(t.due_at, ctx.timezone)
-        if same_project:
-            reasons.append("Mesmo projeto")
         if same_due:
             reasons.append("Mesmo prazo")
-        if score >= DUPLICATE_STRONG or same_project or same_due:
-            found.append(
-                DuplicateCandidate(
-                    task_id=t.id,
-                    title=t.title,
-                    due_at=t.due_at,
-                    project_name=ctx.projects.get(t.project_id) if t.project_id else None,
-                    score=round(min(1.0, score + (0.04 if same_project else 0) + (0.04 if same_due else 0)), 2),
-                    reasons=reasons,
-                )
+        found.append(
+            DuplicateCandidate(
+                task_id=t.id,
+                title=t.title,
+                due_at=t.due_at,
+                project_name=ctx.projects.get(t.project_id) if t.project_id else None,
+                score=round(min(1.0, score + (0.04 if same_due else 0)), 2),
+                reasons=reasons,
             )
+        )
     found.sort(key=lambda d: -d.score)
     return found[:3]
 
 
 def batch_duplicates(items: list[tuple[int, ImportItemData]]) -> dict[int, list[DuplicateCandidate]]:
     """Duplicates inside the same import (same normalized title + same due date)."""
-    seen: dict[tuple[str, date | None], int] = {}
+    seen: dict[tuple[UUID | None, str, date | None], int] = {}
     out: dict[int, list[DuplicateCandidate]] = {}
     for pos, data in items:
         if not data.title:
             continue
-        key = (norm(data.title), data.due_date)
+        # Identical workflow steps may legitimately appear in different projects.
+        key = (data.project_id, norm(data.title), data.due_date)
         if key in seen:
             first = seen[key]
             out.setdefault(pos, []).append(
