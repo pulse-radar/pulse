@@ -254,8 +254,9 @@ export function ProjectsPage() {
               <Card
                 key={project.id}
                 onClick={() => navigate(`/projects/${project.id}`)}
-                className="flex cursor-pointer flex-col justify-between p-5 transition-colors hover:border-[var(--border-strong)]"
+                className="relative flex cursor-pointer flex-col justify-between overflow-hidden p-5 pt-6 transition-colors hover:border-[var(--border-strong)]"
               >
+                <span className="absolute inset-x-0 top-0 h-1.5" style={{ backgroundColor: project.color }} />
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
