@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   LayoutTemplate,
   Paperclip,
+  Pencil,
   List,
   Plus,
   Users,
@@ -22,7 +23,7 @@ import { AttachmentsPanel, type Attachment } from "@/features/attachments/Attach
 import { useAuth } from "@/features/auth/AuthProvider";
 import { ExportButtons } from "@/features/exports/ExportMenu";
 import { useSaveAsTemplate } from "@/features/projects/ProjectTemplates";
-import { useProject, useTasks } from "@/features/tasks/api";
+import { useProject, useTasks, useUpdateProject } from "@/features/tasks/api";
 import { KanbanBoard } from "@/features/tasks/KanbanBoard";
 import { TaskCard } from "@/features/tasks/TaskCard";
 import { TaskDetailDrawer } from "@/features/tasks/TaskDetailDrawer";
@@ -38,6 +39,9 @@ export function ProjectDetailPage() {
   const isAdmin = organization?.role === "OWNER" || organization?.role === "ADMIN";
   const saveTemplate = useSaveAsTemplate();
   const [showFiles, setShowFiles] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const updateProject = useUpdateProject();
   const projectFiles = useQuery({
     queryKey: ["attachments", "project", projectId],
     queryFn: () => apiRequest<Attachment[]>(`/api/v1/projects/${projectId}/attachments`),
@@ -96,9 +100,63 @@ export function ProjectDetailPage() {
             style={{ backgroundColor: project.color }}
           />
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold text-[var(--text-primary)]">
-              {project.name}
-            </h1>
+            {editingName && isAdmin ? (
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const name = projectName.trim();
+                  if (name.length < 2 || name === project.name || updateProject.isPending) {
+                    if (name === project.name) setEditingName(false);
+                    return;
+                  }
+                  updateProject.mutate(
+                    { projectId: project.id, payload: { name } },
+                    {
+                      onSuccess: (updated) => {
+                        setProjectName(updated.name);
+                        setEditingName(false);
+                        toast({ type: "success", title: "Projeto renomeado", description: updated.name });
+                      },
+                      onError: (err) => toast({
+                        type: "error",
+                        title: "Não foi possível renomear",
+                        description: err instanceof Error ? err.message : "Tente novamente.",
+                      }),
+                    },
+                  );
+                }}
+              >
+                <input
+                  autoFocus
+                  aria-label="Novo nome do projeto"
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  maxLength={160}
+                  minLength={2}
+                  className="min-w-[180px] rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 text-base font-semibold text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none"
+                />
+                <Button type="submit" size="sm" loading={updateProject.isPending}>Salvar</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setEditingName(false)}>Cancelar</Button>
+              </form>
+            ) : (
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)]">
+                  {project.name}
+                </h1>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    aria-label="Editar nome do projeto"
+                    title="Editar nome do projeto"
+                    onClick={() => { setProjectName(project.name); setEditingName(true); }}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
             {project.description && (
               <p className="truncate text-xs text-[var(--text-secondary)]">
                 {project.description}
