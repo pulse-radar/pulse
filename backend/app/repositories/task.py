@@ -120,6 +120,20 @@ class TaskRepository(TenantRepository[Task]):
         await self.session.flush()
 
     async def set_participants(self, task_id: UUID, user_ids: list[UUID]) -> None:
+        # The unique constraint is on (task_id, user_id), regardless of role.
+        # A task's PRIMARY assignee therefore cannot also be a PARTICIPANT.
+        primary_user_id = await self.session.scalar(
+            select(TaskAssignee.user_id).where(
+                TaskAssignee.organization_id == self.organization_id,
+                TaskAssignee.task_id == task_id,
+                TaskAssignee.role == "PRIMARY",
+            )
+        )
+
+        participant_ids = [
+            uid for uid in dict.fromkeys(user_ids) if uid != primary_user_id
+        ]
+
         await self.session.execute(
             delete(TaskAssignee).where(
                 TaskAssignee.organization_id == self.organization_id,
@@ -127,7 +141,7 @@ class TaskRepository(TenantRepository[Task]):
                 TaskAssignee.role == "PARTICIPANT",
             )
         )
-        for uid in dict.fromkeys(user_ids):
+        for uid in participant_ids:
             self.session.add(
                 TaskAssignee(
                     organization_id=self.organization_id,
