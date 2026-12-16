@@ -544,7 +544,7 @@ async def test_cronogramas_become_projects_and_follow_retifications(
     assert ongoing.due_has_time is False and ongoing.start_at is not None
     assert (await db_session.execute(select(TaskAssignee))).first() is None  # nobody assigned
     projects = sorted(p.name for p in (await db_session.execute(select(Project))).scalars())
-    assert projects == ["ALECE – Concurso público 2026", "Prefeitura de Angra dos Reis-RJ – Guarda civil municipal"]
+    assert projects == ["IDECAN · ALECE – Concurso público 2026", "IDIB · Prefeitura de Angra dos Reis-RJ – Guarda civil municipal"]
     labels = {lbl.name for lbl in (await db_session.execute(select(TaskLabel))).scalars()}
     assert {"IDECAN", "IDIB", "Preliminar", "Convocação"} <= labels
     assert len((await db_session.execute(select(TaskLabelAssignment))).scalars().all()) >= 6
@@ -678,3 +678,35 @@ async def test_google_refusals_are_explained(client: AsyncClient, db_session: As
     google.set_transport(httpx.MockTransport(scope))
     res = await client.put("/api/v1/capture/settings", json={"cronograma_file": CRONO_ID}, headers=_h(tokens))
     assert res.json()["code"] == "GOOGLE_SCOPE_MISSING"
+
+
+@pytest.mark.asyncio
+async def test_old_project_names_get_the_banca_unless_renamed_by_a_person(
+    client: AsyncClient, db_session: AsyncSession, fake_google
+) -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.services.capture import cronograma
+
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    fake_google.files[CRONO_ID] = {"id": CRONO_ID, "name": "cronogramas.json", "mimeType": "application/json",
+                                   "modifiedTime": "v1"}
+    fake_google.media[CRONO_ID] = _cronograma(today)
+    tokens = await _connected(client)
+    await client.put("/api/v1/capture/settings", json={"cronograma_file": CRONO_ID, "cronograma_enabled": True},
+                     headers=_h(tokens))
+    # Simulate projects created by the previous version (no banca), one renamed by a person since.
+    events = {e.external_id: e for e in (await db_session.execute(select(CaptureEvent).where(CaptureEvent.source == "CERTAME"))).scalars()}
+    alece = await db_session.get(Project, events["Ea1135115"].project_id)
+    angra = await db_session.get(Project, events["I85e8612d"].project_id)
+    alece.name = events["Ea1135115"].title = "ALECE – Concurso público 2026"
+    angra.name, events["I85e8612d"].title = "Guarda de Angra (nosso nome)", "Prefeitura de Angra dos Reis-RJ – Guarda civil municipal"
+    conn = await _conn(db_session)
+    conn.cronograma_version = "r2:v1"  # stored by the previous rules
+    await db_session.flush()
+
+    await cronograma.sync_cronograma(db_session, conn, google.GoogleApi("x"), get_settings())
+    await db_session.refresh(alece)
+    await db_session.refresh(angra)
+    assert alece.name == "IDECAN · ALECE – Concurso público 2026"
+    assert angra.name == "Guarda de Angra (nosso nome)"

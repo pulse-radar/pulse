@@ -50,7 +50,7 @@ logger = logging.getLogger("pulse.capture.cronograma")
 
 SOURCE = "CRONOGRAMA"
 CERTAME = "CERTAME"
-RULES_VERSION = "r2"  # r2: title without the órgão (the certame is the project)
+RULES_VERSION = "r3"  # r2: title without the órgão; r3: banca in the project name
 MAX_TASKS_PER_SYNC = 300  # a big first import continues on the next tick (every minute)
 BANCA_COLORS = {"IDECAN": "#2563EB", "IDIB": "#059669"}
 NATUREZA_COLORS = {
@@ -198,6 +198,13 @@ def _description(st: Stage, link: str | None) -> str:
     return "\n".join(lines)[:5000]
 
 
+def project_name(st: Stage) -> str:
+    """'IDIB · Prefeitura de Cruzeta-RN – Ed. 01/2026': the banca shows on every task card via its project."""
+    base = f"{st.orgao} – {st.edital}".strip(" –")
+    name = f"{st.banca.upper()} · {base}" if st.banca else base
+    return name[:160].ljust(2, ".")
+
+
 def _fingerprint(st: Stage) -> str:
     return hashlib.sha256(f"{_title(st)}|{st.inicio}|{st.fim}|{st.natureza}".encode()).hexdigest()
 
@@ -244,7 +251,7 @@ class CronogramaSync:
             if ev.project_id and await self.session.get(Project, ev.project_id) is not None:
                 return ev.project_id
             return None  # the project was deleted in PULSE: respect it
-        name = f"{st.orgao} – {st.edital}".strip(" –")[:160].ljust(2, ".")
+        name = project_name(st)
         created = await self.projects.create_project(
             ProjectCreate(
                 name=name,
@@ -263,6 +270,30 @@ class CronogramaSync:
         self.stats["projects"] += 1
         return created.id
 
+    async def _rename_projects(self, stages: list[Stage]) -> None:
+        """Keep auto-created project names current (e.g. banca added); never touch a name a person changed."""
+        from app.schemas.project import ProjectUpdate
+
+        done: set[str] = set()
+        for st in stages:
+            if st.edital_id in done:
+                continue
+            done.add(st.edital_id)
+            ev = self._events.get((CERTAME, st.edital_id))
+            if ev is None or not ev.project_id:
+                continue
+            project = await self.session.get(Project, ev.project_id)
+            wanted = project_name(st)
+            if project is None or project.name == wanted or project.name != (ev.title or "")[:160]:
+                continue
+            try:
+                async with self.session.begin_nested():
+                    await self.projects.update_project(project.id, ProjectUpdate(name=wanted), self.conn.user_id)
+                ev.title = wanted
+                self.stats["renamed"] = self.stats.get("renamed", 0) + 1
+            except PulseError as exc:
+                logger.info("Cronograma: project %s not renamed (%s)", project.id, exc.code)
+
     def _due(self, d: date) -> datetime:
         return TaskDeadlineService.to_storage_utc(d, None, self.ws.timezone)[0]
 
@@ -279,6 +310,7 @@ class CronogramaSync:
                     budget: int | None = None) -> dict:
         budget = MAX_TASKS_PER_SYNC if budget is None else budget
         await self._load_events()
+        await self._rename_projects(stages)
         window_end = date.max if horizon_days <= 0 else today + timedelta(days=horizon_days)
         seen_editais = {st.edital_id for st in stages}
         seen_keys: set[str] = set()
