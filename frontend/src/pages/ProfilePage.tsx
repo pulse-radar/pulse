@@ -10,6 +10,7 @@ import { useOrganizationMembers } from "@/features/tasks/api";
 import { InstallAppCard } from "@/features/pwa/InstallApp";
 import { PushCard } from "@/features/push/PushCard";
 import { CalendarSyncCard } from "@/features/calendar/CalendarSyncCard";
+import { AutoCaptureCard } from "@/features/capture/AutoCaptureCard";
 import { MemberEditModal } from "@/features/teams/MemberEditModal";
 import { Button, Card, ThemeToggle, UserAvatar } from "@/shared/ui";
 
@@ -76,6 +77,8 @@ export function ProfilePage() {
       <PushCard />
 
       <CalendarSyncCard />
+
+      {organization?.role !== "VIEWER" && <AutoCaptureCard />}
 
       <MfaCard recommended={organization?.role === "OWNER" || organization?.role === "ADMIN"} />
 

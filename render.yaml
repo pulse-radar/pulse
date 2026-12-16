@@ -68,6 +68,21 @@ services:
       # Comma-separated e-mails allowed to pair/unpair the platform WhatsApp number.
       - key: PLATFORM_ADMIN_EMAILS
         sync: false
+      # Automatic capture (docs/AUTO-CAPTURE.md). Empty GOOGLE_* keeps it off.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # FRONTEND domain (Worker proxy), e.g. https://pulse.<sub>.workers.dev/api/v1/capture/google/callback
+      - key: GOOGLE_OAUTH_REDIRECT_URI
+        sync: false
+      # e.g. https://pulse-api.onrender.com (Google push channels need HTTPS)
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: GOOGLE_PUBSUB_TOPIC
+        sync: false
+      - key: GOOGLE_PUBSUB_VERIFICATION_TOKEN
+        sync: false
       - key: AI_PROVIDER
         value: none
       - key: IMPORT_AI_EXTERNAL_ENABLED

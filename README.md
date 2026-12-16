@@ -52,6 +52,10 @@ npm run typecheck
 
 Em **Importar tarefas** (menu lateral, botão *Importar* em Tarefas ou atalho no modal *Nova tarefa*) é possível transformar XLSX, CSV, PDF com texto ou texto colado em tarefas. O PULSE analisa em segundo plano (`import-worker`), mostra uma prévia editável com a origem de cada valor e **só cria tarefas após a confirmação**. Detalhes em [Motor de Importação](docs/AI-IMPORT-ENGINE.md).
 
+## Captura automática
+
+Em **Perfil → Captura automática de tarefas**, cada pessoa conecta o Google e escolhe o que vira tarefa sozinho, em tempo real: e-mails com o marcador `PULSE` no Gmail, documentos numa pasta do Drive, "Próximas etapas" das anotações do Google Meet compromissos do Google Agenda (que acompanham remarcações e cancelamentos) e as etapas dos cronogramas IDECAN/IDIB do Repositório IDECAN (um projeto por certame, acompanhando retificações). Reuniões de outras ferramentas (Zoom, Teams, Fireflies, Zapier/Make…) chegam por um link de webhook pessoal. Tudo passa pelo motor de Importação, sem duplicar tarefas, e pode ser criado na hora ou ficar para revisão. Configuração em [Captura automática](docs/AUTO-CAPTURE.md).
+
 ## Documentação
 
 - [Arquitetura](docs/ARCHITECTURE.md)
@@ -61,6 +65,7 @@ Em **Importar tarefas** (menu lateral, botão *Importar* em Tarefas ou atalho no
 - [Auditoria Fase 04](docs/PHASE-04-AUDIT.md)
 - [Auditoria Fase 05](docs/PHASE-05-AUDIT.md)
 - [Motor de Importação e IA](docs/AI-IMPORT-ENGINE.md)
+- [Captura automática (Gmail, Drive, Meet, Agenda, reuniões)](docs/AUTO-CAPTURE.md)
 - [Formatos de Importação](docs/IMPORT-FORMATS.md)
 - [Segurança da Importação](docs/IMPORT-SECURITY.md)
 - [Retenção da Importação](docs/IMPORT-RETENTION.md)

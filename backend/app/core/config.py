@@ -134,6 +134,35 @@ class Settings(BaseSettings):
 
     import_worker_poll_seconds: int = Field(default=3, ge=1)
 
+    # --- Automatic capture (Gmail, Google Drive, Google Agenda, meetings) ---
+    # OAuth client ("Web application") from Google Cloud Console. Empty disables Google capture.
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    # Must be listed in the OAuth client and served from the FRONTEND domain (Worker proxy), so the
+    # session cookie reaches the callback, e.g. https://pulse.<sub>.workers.dev/api/v1/capture/google/callback
+    google_oauth_redirect_uri: str = ""
+    # Public HTTPS address of THIS API (Google only delivers push notifications to HTTPS).
+    # Empty: no push channels, the tick polls the sources instead (every minute).
+    public_api_url: str = ""
+    # Gmail real-time needs a Pub/Sub topic ("projects/<id>/topics/<name>") whose push
+    # subscription calls /webhooks/google/gmail?token=<GOOGLE_PUBSUB_VERIFICATION_TOKEN>.
+    google_pubsub_topic: str = ""
+    google_pubsub_verification_token: str = ""
+    # Optional dedicated key (Fernet, urlsafe base64 32 bytes) for the stored Google tokens.
+    # Empty: derived from SECRET_KEY (rotating SECRET_KEY then requires reconnecting Google).
+    capture_encryption_key: str = ""
+    # Safety net: even with push channels active, re-sync every N minutes (missed notifications).
+    capture_safety_poll_minutes: int = Field(default=15, ge=1, le=1440)
+    capture_max_events_per_sync: int = Field(default=50, ge=1, le=500)
+
+    @property
+    def google_capture_enabled(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.google_oauth_redirect_uri)
+
+    @property
+    def capture_push_enabled(self) -> bool:
+        return self.public_api_url.startswith("https://")
+
     @field_validator("database_url")
     @classmethod
     def _normalize_database_url(cls, value: str) -> str:

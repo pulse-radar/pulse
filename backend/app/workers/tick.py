@@ -115,6 +115,16 @@ async def run_tick(budget_seconds: float = 25.0) -> dict:
             logger.exception("Tick: weekly report failed")
             result["weekly_report"] = "error"
         try:
+            from app.core.database import async_session_factory
+            from app.services.capture.sync import run_capture_maintenance
+
+            async with async_session_factory() as session:
+                async with session.begin():
+                    result["capture"] = await run_capture_maintenance(session)
+        except Exception:  # noqa: BLE001
+            logger.exception("Tick: capture maintenance failed")
+            result["capture"] = "error"
+        try:
             result["imports"] = await _drain_imports(deadline)
         except Exception:  # noqa: BLE001
             logger.exception("Tick: import batch failed")

@@ -1,6 +1,13 @@
 import type { TaskPriority, TaskStatus } from "@/features/tasks/types";
 
-export type ImportSourceType = "XLSX" | "CSV" | "PDF" | "TEXT";
+export type ImportSourceType = "XLSX" | "CSV" | "PDF" | "TEXT" | "GMAIL" | "DRIVE" | "MEETING";
+
+/** Jobs created by automatic capture (Perfil → Captura automática). */
+export const CAPTURE_SOURCE_LABEL: Partial<Record<ImportSourceType, string>> = {
+  GMAIL: "Gmail",
+  DRIVE: "Google Drive",
+  MEETING: "Reunião",
+};
 
 export type ImportStatus =
   | "UPLOADED"

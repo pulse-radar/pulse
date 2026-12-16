@@ -8,7 +8,7 @@ import { Button, Card } from "@/shared/ui";
 
 import { uploadImportFile, useCreateTextImport, useImportHistory } from "./api";
 import { formatBytes, precheckFile, STATUS_COPY } from "./logic";
-import type { ImportCapabilities, ImportJob } from "./types";
+import { CAPTURE_SOURCE_LABEL, type ImportCapabilities, type ImportJob } from "./types";
 import { fieldClass } from "./ui";
 
 type Mode = "XLSX" | "CSV" | "PDF" | "TEXT";
@@ -387,6 +387,7 @@ export function ImportUploadStep({ capabilities, initialProjectId, onCreated }: 
                     className="flex min-h-11 flex-col justify-center rounded-[var(--radius-sm)] px-2 py-1.5 hover:bg-[var(--bg-surface-hover)]"
                   >
                     <span className="truncate text-xs font-medium text-[var(--text-primary)]">
+                      {CAPTURE_SOURCE_LABEL[j.source_type] ? `${CAPTURE_SOURCE_LABEL[j.source_type]} · ` : ""}
                       {j.original_filename ?? "Texto colado"}
                     </span>
                     <span className="text-[11px] text-[var(--text-muted)]">{STATUS_COPY[j.status]}</span>

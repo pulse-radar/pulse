@@ -26,6 +26,19 @@ logger = logging.getLogger("pulse.worker.imports")
 _UNSET = object()
 
 
+async def _after_capture(session: AsyncSession, job: ImportJob, outcome: str) -> None:
+    """Automatic capture jobs: confirm right away (mode AUTO) or ask for review (mode REVIEW)."""
+    if outcome not in ("processed", "failed") or not (job.options_json or {}).get("capture"):
+        return
+    from app.services.capture.ingest import after_analysis
+
+    try:
+        async with session.begin_nested():
+            await after_analysis(session, job)
+    except Exception:  # noqa: BLE001 — the preview stays available in "Importar tarefas"
+        logger.exception("Capture follow-up failed for import job %s", job.id)
+
+
 async def process_pending_imports(
     session: AsyncSession,
     *,
@@ -45,6 +58,7 @@ async def process_pending_imports(
     for job in jobs:
         outcome = await process_job(session, job, storage, settings, provider, now=now)  # type: ignore[arg-type]
         stats[outcome] = stats.get(outcome, 0) + 1
+        await _after_capture(session, job, outcome)
     await session.flush()
     return stats
 
@@ -70,6 +84,7 @@ async def run_once() -> dict[str, int]:
                     continue
                 outcome = await process_job(session, job, storage, settings, provider)
                 stats[outcome] = stats.get(outcome, 0) + 1
+                await _after_capture(session, job, outcome)
     return stats
 
 

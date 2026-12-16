@@ -74,6 +74,7 @@ class NotificationType(StrEnum):
     COMMENT_ADDED = "COMMENT_ADDED"
     INVITE_RECEIVED = "INVITE_RECEIVED"
     PROJECT_UPDATED = "PROJECT_UPDATED"
+    CAPTURE_REVIEW = "CAPTURE_REVIEW"
 
 
 class OutboxStatus(StrEnum):
@@ -89,6 +90,10 @@ class ImportSourceType(StrEnum):
     CSV = "CSV"
     PDF = "PDF"
     TEXT = "TEXT"
+    # Automatic capture (app.services.capture): text that arrived by itself
+    GMAIL = "GMAIL"
+    DRIVE = "DRIVE"
+    MEETING = "MEETING"
 
 
 class ImportStatus(StrEnum):

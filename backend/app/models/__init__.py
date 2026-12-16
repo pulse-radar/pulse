@@ -3,6 +3,7 @@
 from app.core.database import Base
 from app.models.app_error import AppError
 from app.models.audit import ActivityLog
+from app.models.capture import CaptureChannel, CaptureConnection, CaptureEvent
 from app.models.imports import ImportItem, ImportJob
 from app.models.invitation import Invitation
 from app.models.notification import (
@@ -34,6 +35,9 @@ from app.models.whatsapp import WhatsAppGroupLink, WhatsAppInboundMessage
 
 __all__ = [
     "Base",
+    "CaptureChannel",
+    "CaptureConnection",
+    "CaptureEvent",
     "MfaChallenge",
     "PushSubscription",
     "SystemSetting",

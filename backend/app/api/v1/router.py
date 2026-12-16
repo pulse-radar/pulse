@@ -5,6 +5,7 @@ from app.api.v1.attachments import router as attachments_router
 from app.api.v1.audit import router as audit_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.calendar import router as calendar_router
+from app.api.v1.capture import router as capture_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.errors import router as errors_router
 from app.api.v1.exports import router as exports_router
@@ -46,3 +47,4 @@ api_v1_router.include_router(errors_router)
 api_v1_router.include_router(approvals_router)
 api_v1_router.include_router(push_router)
 api_v1_router.include_router(exports_router)
+api_v1_router.include_router(capture_router)
