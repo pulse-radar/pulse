@@ -87,6 +87,32 @@ class CaptureSettingsIn(BaseModel):
     cronograma_horizon_days: int | None = Field(default=None, ge=0, le=120)
 
 
+API_NAMES = {"drive": "Google Drive API", "calendar": "Google Calendar API", "gmail": "Gmail API"}
+
+
+def google_problem(exc: GoogleError, api: str, not_found: str) -> PulseError:
+    """Explain WHY Google refused, instead of a generic "not found"."""
+    reason = (exc.reason or "").lower()
+    text = (exc.message or "").lower()
+    if reason in ("accessnotconfigured", "service_disabled") or "has not been used in project" in text or "is disabled" in text:
+        return PulseError(
+            "GOOGLE_API_DISABLED",
+            f"A {API_NAMES[api]} não está ativada no projeto do Google Cloud. Ative em APIs e serviços → Biblioteca, "
+            "espere 2 minutos e tente de novo.",
+        )
+    if reason in ("insufficientpermissions", "access_token_scope_insufficient") or "insufficient" in text:
+        return PulseError(
+            "GOOGLE_SCOPE_MISSING",
+            "O Google não deu permissão de leitura do Drive. Clique em Desconectar, conecte de novo e marque todas "
+            "as caixas na tela de permissões.",
+        )
+    if exc.status in (401,):
+        return PulseError("GOOGLE_RECONNECT", "Reconecte sua conta Google.")
+    if exc.status == 404:
+        return PulseError("DRIVE_NOT_FOUND", not_found)
+    return PulseError("GOOGLE_API_ERROR", f"O Google recusou ({exc.status}): {exc.message[:200]}")
+
+
 def parse_drive_folder(value: str) -> str:
     value = value.strip()
     m = _DRIVE_ID.search(value)
@@ -339,7 +365,7 @@ class CaptureService:
                 try:
                     meta = await api.drive_file(folder)
                 except GoogleError as exc:
-                    raise PulseError("DRIVE_FOLDER_NOT_FOUND", "Pasta do Drive não encontrada ou sem acesso.") from exc
+                    raise google_problem(exc, "drive", "Pasta do Drive não encontrada ou sem acesso para esta conta.") from exc
                 if meta.get("mimeType") != "application/vnd.google-apps.folder":
                     raise PulseError("DRIVE_NOT_A_FOLDER", "O link informado não é de uma pasta do Drive.")
                 conn.drive_folder_id, conn.drive_folder_name = meta["id"], meta.get("name")
@@ -355,7 +381,9 @@ class CaptureService:
                 try:
                     meta = await api.drive_file(file_id)
                 except GoogleError as exc:
-                    raise PulseError("CRONOGRAMA_NOT_FOUND", "Arquivo do Drive não encontrado ou sem acesso.") from exc
+                    raise google_problem(
+                        exc, "drive", "Arquivo não encontrado ou sem acesso para esta conta. Confira se ela abre o link no Drive."
+                    ) from exc
                 if meta.get("mimeType") not in SCHEDULE_MIMES:
                     raise PulseError(
                         "CRONOGRAMA_FORMAT", "Use o cronogramas.json ou o alertas_2026.csv do Repositório IDECAN."

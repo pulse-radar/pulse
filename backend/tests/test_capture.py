@@ -652,3 +652,29 @@ async def test_new_schedule_creates_every_future_stage_by_default(
     before = fake_google.downloads
     await cronograma.sync_cronograma(db_session, conn, google.GoogleApi("x"), get_settings())
     assert fake_google.downloads == before  # finished: nothing pending, same file version
+
+
+@pytest.mark.asyncio
+async def test_google_refusals_are_explained(client: AsyncClient, db_session: AsyncSession, fake_google) -> None:
+    tokens = await _connected(client)
+    original = fake_google.handler
+
+    def disabled(request):
+        if "/drive/v3/files/" in request.url.path:
+            return httpx.Response(403, json={"error": {"code": 403, "message": "Google Drive API has not been used in project 123 before or it is disabled.",
+                                                       "errors": [{"reason": "accessNotConfigured"}], "status": "PERMISSION_DENIED"}})
+        return original(request)
+
+    google.set_transport(httpx.MockTransport(disabled))
+    res = await client.put("/api/v1/capture/settings", json={"cronograma_file": CRONO_ID}, headers=_h(tokens))
+    assert res.json()["code"] == "GOOGLE_API_DISABLED" and "Google Drive API" in res.json()["message"]
+
+    def scope(request):
+        if "/drive/v3/files/" in request.url.path:
+            return httpx.Response(403, json={"error": {"code": 403, "message": "Request had insufficient authentication scopes.",
+                                                       "errors": [{"reason": "insufficientPermissions"}]}})
+        return original(request)
+
+    google.set_transport(httpx.MockTransport(scope))
+    res = await client.put("/api/v1/capture/settings", json={"cronograma_file": CRONO_ID}, headers=_h(tokens))
+    assert res.json()["code"] == "GOOGLE_SCOPE_MISSING"
