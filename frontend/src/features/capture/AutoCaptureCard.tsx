@@ -482,8 +482,8 @@ export function AutoCaptureCard() {
           <h3 className="text-sm font-semibold">Últimas capturas</h3>
           <ul className="mt-2 divide-y divide-[var(--border-default)]">
             {data.recent.map((ev) => (
-              <li key={`${ev.source}-${ev.created_at}-${ev.title}`} className="flex items-center gap-2 py-2 text-sm">
-                <span className="w-16 shrink-0 text-xs font-medium text-[var(--text-muted)]">{SOURCE_LABEL[ev.source]}</span>
+              <li key={`${ev.source}-${ev.created_at}-${ev.title}`} className="flex items-center gap-3 py-2 text-sm">
+                <span className="w-24 shrink-0 text-xs font-medium text-[var(--text-muted)]">{SOURCE_LABEL[ev.source]}</span>
                 <span className="min-w-0 flex-1 truncate">
                   {ev.link ? (
                     <a href={ev.link} target="_blank" rel="noreferrer" className="hover:underline">

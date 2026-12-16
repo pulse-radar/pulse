@@ -47,7 +47,7 @@ A maior parte das tarefas vem dos cronogramas dos certames, que o Repositório I
 Regras da captura:
 
 - **Um projeto por certame** (ex.: "ALECE – Concurso público 2026"), criado sozinho na cor da banca (IDECAN azul, IDIB verde).
-- **Uma tarefa por etapa**, com o título "Órgão · Etapa" e o prazo no último dia do período. O início fica em "início" quando a etapa dura mais de um dia. As tarefas saem **sem responsável** e com etiquetas da banca e da natureza (Publicação, Preliminar, Definitivo, Convocação, Etapa). Na descrição vão o certame, o período, a fase e a última publicação.
+- **Uma tarefa por etapa**, com o nome da etapa como título (o certame já é o projeto) e o prazo no último dia do período. O início fica em "início" quando a etapa dura mais de um dia. As tarefas saem **sem responsável** e com etiquetas da banca e da natureza (Publicação, Preliminar, Definitivo, Convocação, Etapa). Na descrição vão o certame, o período, a fase e a última publicação.
 - **Quando a tarefa aparece** (padrão): assim que um cronograma novo ou retificado aparece no arquivo, **todas as etapas futuras** viram tarefas. Etapas já encerradas não são criadas. Também dá para escolher criar só 7, 15 ou 30 dias antes de cada etapa (7 é o horizonte do boletim). Uma primeira importação grande entra em lotes: até 150 tarefas na hora e o resto nos minutos seguintes.
 - **Retificações**: se mudou a data ou o texto, a tarefa acompanha. Se a etapa sumiu do cronograma, a tarefa é cancelada (só com o `cronogramas.json`, porque o boletim mostra apenas 7 dias). Tarefas concluídas ou apagadas no PULSE nunca são reabertas.
 - **Itens "Publicada hoje"** do boletim são publicações já feitas e fora do cronograma, por isso não viram tarefa.

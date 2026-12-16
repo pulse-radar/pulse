@@ -50,6 +50,7 @@ logger = logging.getLogger("pulse.capture.cronograma")
 
 SOURCE = "CRONOGRAMA"
 CERTAME = "CERTAME"
+RULES_VERSION = "r2"  # r2: title without the órgão (the certame is the project)
 MAX_TASKS_PER_SYNC = 300  # a big first import continues on the next tick (every minute)
 BANCA_COLORS = {"IDECAN": "#2563EB", "IDIB": "#059669"}
 NATUREZA_COLORS = {
@@ -176,8 +177,8 @@ def _fmt(d: date) -> str:
 
 
 def _title(st: Stage) -> str:
-    prefix = f"{st.orgao} · " if st.orgao else ""
-    return (prefix + st.atividade)[:255].ljust(2, ".")
+    # The certame is the task's project ("Prefeitura de Cruzeta-RN – Ed. 01/2026"): the title is just the stage.
+    return st.atividade[:255].ljust(2, ".")
 
 
 def _description(st: Stage, link: str | None) -> str:
@@ -364,7 +365,8 @@ async def sync_cronograma(session: AsyncSession, conn: CaptureConnection, api: G
     if ws is None:
         return 0
     meta = await api.drive_file(conn.cronograma_file_id)
-    version = str(meta.get("modifiedTime") or meta.get("version") or "")
+    # RULES_VERSION changes whenever task titles/fields are built differently: existing tasks get updated once.
+    version = f"{RULES_VERSION}:{meta.get('modifiedTime') or meta.get('version') or ''}"
     today = datetime.now(resolve_zoneinfo(ws.timezone)).date()
     if not force and version and version == conn.cronograma_version and conn.cronograma_synced_on == today:
         return 0  # nothing new in the file and the window already moved today

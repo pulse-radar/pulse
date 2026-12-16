@@ -535,12 +535,12 @@ async def test_cronogramas_become_projects_and_follow_retifications(
 
     tasks = {t.title: t for t in (await db_session.execute(select(Task))).scalars()}
     assert sorted(tasks) == [
-        "ALECE · Convocação para a avaliação biopsicossocial",
-        "ALECE · Período para envio da documentação da prova de títulos",
-        "ALECE · Publicação do resultado preliminar da prova discursiva",
-        "Prefeitura de Angra dos Reis-RJ · Último dia para geração do boleto e pagamento da taxa de inscrição",
+        "Convocação para a avaliação biopsicossocial",
+        "Período para envio da documentação da prova de títulos",
+        "Publicação do resultado preliminar da prova discursiva",
+        "Último dia para geração do boleto e pagamento da taxa de inscrição",
     ]  # past stage and the one 20 days ahead are not created (7-day window, like the bulletin)
-    ongoing = tasks["ALECE · Período para envio da documentação da prova de títulos"]
+    ongoing = tasks["Período para envio da documentação da prova de títulos"]
     assert ongoing.due_has_time is False and ongoing.start_at is not None
     assert (await db_session.execute(select(TaskAssignee))).first() is None  # nobody assigned
     projects = sorted(p.name for p in (await db_session.execute(select(Project))).scalars())
@@ -560,8 +560,8 @@ async def test_cronogramas_become_projects_and_follow_retifications(
     fake_google.media[CRONO_ID] = _cronograma(today, moved=True, removed=True)
     res = await client.put("/api/v1/capture/settings", json={"cronograma_horizon_days": 30}, headers=_h(tokens))
     assert res.status_code == 200, res.text
-    moved = tasks["ALECE · Publicação do resultado preliminar da prova discursiva"]
-    removed = tasks["ALECE · Convocação para a avaliação biopsicossocial"]
+    moved = tasks["Publicação do resultado preliminar da prova discursiva"]
+    removed = tasks["Convocação para a avaliação biopsicossocial"]
     await db_session.refresh(moved)
     await db_session.refresh(removed)
     from app.domain.deadline import TaskDeadlineService
@@ -570,7 +570,7 @@ async def test_cronogramas_become_projects_and_follow_retifications(
     assert moved.due_at.replace(tzinfo=UTC) == expected
     assert removed.status == "CANCELLED"
     titles = {t.title for t in (await db_session.execute(select(Task))).scalars()}
-    assert "ALECE · Resultado final" in titles  # entered the bigger window
+    assert "Resultado final" in titles  # entered the bigger window
     assert len((await db_session.execute(select(Project))).scalars().all()) == 2  # no duplicate projects
 
     status = (await client.get("/api/v1/capture", headers=_h(tokens))).json()
@@ -646,8 +646,8 @@ async def test_new_schedule_creates_every_future_stage_by_default(
     conn = await _conn(db_session)
     await cronograma.sync_cronograma(db_session, conn, google.GoogleApi("x"), get_settings(), budget=3)
     titles = {t.title for t in (await db_session.execute(select(Task))).scalars()}
-    assert "ALECE · Resultado final" in titles  # 20 days ahead: created right away
-    assert "ALECE · Publicação do edital de abertura" not in titles  # already over
+    assert "Resultado final" in titles  # 20 days ahead: created right away
+    assert "Publicação do edital de abertura" not in titles  # already over
     assert len(titles) == 5
     before = fake_google.downloads
     await cronograma.sync_cronograma(db_session, conn, google.GoogleApi("x"), get_settings())
