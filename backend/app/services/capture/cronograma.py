@@ -10,7 +10,8 @@ Fonte preferida: `cronogramas.json` (todas as etapas de todos os editais):
 Também aceita o boletim diário `alertas_2026.csv` (id,tipo,data,quando,edital_id,banca,orgao,edital,descricao,natureza).
 
 Regras:
-- a tarefa nasce quando a etapa entra na janela (começa em até N dias, padrão 7 = o boletim) e ainda não terminou;
+- padrão (antecedência 0): assim que um cronograma novo ou retificado aparece no arquivo, TODAS as etapas
+  futuras viram tarefas; com antecedência N, a etapa só vira tarefa quando começa em até N dias (7 = o boletim);
 - vence no último dia da etapa (início guardado em "início"); sem responsável; etiquetas da banca e da natureza;
 - retificação mudou a data ou o texto → a tarefa acompanha; etapa removida do cronograma → tarefa cancelada;
 - tarefa concluída ou apagada no PULSE nunca é reaberta/recriada.
@@ -49,7 +50,7 @@ logger = logging.getLogger("pulse.capture.cronograma")
 
 SOURCE = "CRONOGRAMA"
 CERTAME = "CERTAME"
-MAX_TASKS_PER_SYNC = 400
+MAX_TASKS_PER_SYNC = 300  # a big first import continues on the next tick (every minute)
 BANCA_COLORS = {"IDECAN": "#2563EB", "IDIB": "#059669"}
 NATUREZA_COLORS = {
     "Publicação": "#6366F1", "Preliminar": "#F59E0B", "Definitivo": "#10B981", "Convocação": "#EC4899",
@@ -273,12 +274,13 @@ class CronogramaSync:
             logger.info("Cronograma: task %s not updated (%s)", task_id, exc.code)
             return False
 
-    async def apply(self, stages: list[Stage], today: date, horizon_days: int, *, complete: bool = True) -> dict:
+    async def apply(self, stages: list[Stage], today: date, horizon_days: int, *, complete: bool = True,
+                    budget: int | None = None) -> dict:
+        budget = MAX_TASKS_PER_SYNC if budget is None else budget
         await self._load_events()
-        window_end = today + timedelta(days=horizon_days)
+        window_end = date.max if horizon_days <= 0 else today + timedelta(days=horizon_days)
         seen_editais = {st.edital_id for st in stages}
         seen_keys: set[str] = set()
-        budget = MAX_TASKS_PER_SYNC
         for st in stages:
             seen_keys.add(st.key)
             ev = self._events.get((SOURCE, st.key))
@@ -297,8 +299,11 @@ class CronogramaSync:
                         ev.fingerprint, ev.title, ev.status = fp, _title(st), "UPDATED"
                         self.stats["updated"] += 1
                 continue
-            if st.fim < today or st.inicio > window_end or budget <= 0:
-                continue  # outside the window (past, or later than the bulletin horizon)
+            if st.fim < today or st.inicio > window_end:
+                continue  # already over, or later than the chosen horizon
+            if budget <= 0:
+                self.stats["pending"] = self.stats.get("pending", 0) + 1
+                continue
             label_ids = []
             if st.banca:
                 label_ids.append(await self._label(st.banca, BANCA_COLORS.get(st.banca.upper(), "#6366F1")))
@@ -352,7 +357,7 @@ async def _download(api: GoogleApi, meta: dict, settings: Settings) -> bytes:
 
 
 async def sync_cronograma(session: AsyncSession, conn: CaptureConnection, api: GoogleApi, settings: Settings,
-                          *, force: bool = False) -> int:
+                          *, force: bool = False, budget: int | None = None) -> int:
     if not conn.cronograma_file_id:
         return 0
     ws = await workspace_of(session, conn)
@@ -369,8 +374,13 @@ async def sync_cronograma(session: AsyncSession, conn: CaptureConnection, api: G
     if not stages:
         raise ValueError("Não encontrei etapas no arquivo de cronogramas. Confira se é o cronogramas.json ou o alertas_2026.csv.")
     link = meta.get("webViewLink") or f"https://drive.google.com/file/d/{conn.cronograma_file_id}/view"
-    stats = await CronogramaSync(session, conn, ws, link).apply(stages, today, conn.cronograma_horizon_days, complete=complete)
-    conn.cronograma_version, conn.cronograma_synced_on = version, today
+    stats = await CronogramaSync(session, conn, ws, link).apply(
+        stages, today, conn.cronograma_horizon_days, complete=complete, budget=MAX_TASKS_PER_SYNC if budget is None else budget
+    )
+    if stats.get("pending"):
+        conn.cronograma_version = None  # more stages to create: the next sync continues
+    else:
+        conn.cronograma_version, conn.cronograma_synced_on = version, today
     conn.cronograma_file_name = meta.get("name") or conn.cronograma_file_name
     logger.info("Cronograma sync for %s: %s", conn.id, stats)
     return stats["created"] + stats["updated"] + stats["cancelled"]

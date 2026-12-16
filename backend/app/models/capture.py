@@ -63,7 +63,8 @@ class CaptureConnection(UUIDMixin, TenantMixin, TimestampMixin, Base):
     cronograma_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     cronograma_file_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
     cronograma_file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    cronograma_horizon_days: Mapped[int] = mapped_column(Integer, default=7, nullable=False)
+    # 0 = every future stage as soon as the schedule appears; N = only stages starting within N days
+    cronograma_horizon_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     cronograma_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
     cronograma_synced_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 

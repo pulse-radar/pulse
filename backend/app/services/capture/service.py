@@ -61,7 +61,7 @@ class CaptureStatus(BaseModel):
     cronograma_enabled: bool = False
     cronograma_file_id: str | None = None
     cronograma_file_name: str | None = None
-    cronograma_horizon_days: int = 7
+    cronograma_horizon_days: int = 0  # 0 = every future stage as soon as the schedule is published
     cronograma_owner: str | None = None  # someone else in the workspace already keeps it on
     meeting_webhook_active: bool = False
     meeting_webhook_created_at: datetime | None = None
@@ -84,7 +84,7 @@ class CaptureSettingsIn(BaseModel):
     calendar_keyword: str | None = Field(default=None, max_length=60)
     cronograma_enabled: bool | None = None
     cronograma_file: str | None = Field(default=None, max_length=500)  # id or Drive link
-    cronograma_horizon_days: int | None = Field(default=None, ge=1, le=120)
+    cronograma_horizon_days: int | None = Field(default=None, ge=0, le=120)
 
 
 def parse_drive_folder(value: str) -> str:
@@ -395,9 +395,13 @@ class CaptureService:
                     await sync.sync_calendar(self.session, conn, api, self.settings)
                 await sync.ensure_watches(self.session, conn, api, self.settings)
                 if conn.cronograma_enabled and cronograma_changed:
-                    from app.services.capture.cronograma import sync_cronograma
+                    from app.services.capture import cronograma
 
-                    await sync_cronograma(self.session, conn, api, self.settings, force=True)
+                    # A big first import is split: up to 150 now, the rest by the tick (every minute).
+                    await cronograma.sync_cronograma(
+                        self.session, conn, api, self.settings, force=True,
+                        budget=min(150, cronograma.MAX_TASKS_PER_SYNC),
+                    )
                 conn.google_error = None
             except ValueError as exc:
                 raise PulseError("CAPTURE_CONFIG", str(exc)) from exc

@@ -29,7 +29,7 @@ const base: CaptureStatus = {
   cronograma_enabled: false,
   cronograma_file_id: null,
   cronograma_file_name: null,
-  cronograma_horizon_days: 7,
+  cronograma_horizon_days: 0,
   cronograma_owner: null,
   meeting_webhook_active: false,
   meeting_webhook_created_at: null,
@@ -95,6 +95,7 @@ describe("Captura automática", () => {
       cronograma_enabled: true,
       cronograma_file: "https://drive.google.com/file/d/abc123456789/view",
     });
+    expect((screen.getByLabelText("Quando criar as tarefas") as HTMLSelectElement).value).toBe("0");
   });
 
   it("explains when a colleague already keeps the schedules on", async () => {

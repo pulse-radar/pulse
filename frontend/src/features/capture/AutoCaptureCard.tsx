@@ -84,7 +84,7 @@ export function settingsDiff(before: Draft, after: Draft): CaptureSettingsPayloa
   if (after.calendar_id.trim() !== before.calendar_id) out.calendar_id = after.calendar_id.trim();
   if (after.calendar_keyword.trim() !== before.calendar_keyword) out.calendar_keyword = after.calendar_keyword.trim();
   if (after.cronograma_file.trim() !== before.cronograma_file) out.cronograma_file = after.cronograma_file.trim();
-  if (after.cronograma_horizon_days !== before.cronograma_horizon_days && after.cronograma_horizon_days >= 1) {
+  if (after.cronograma_horizon_days !== before.cronograma_horizon_days && after.cronograma_horizon_days >= 0) {
     out.cronograma_horizon_days = after.cronograma_horizon_days;
   }
   for (const key of ["gmail_enabled", "drive_enabled", "meet_notes_enabled", "calendar_enabled", "cronograma_enabled"] as const) {
@@ -297,15 +297,22 @@ export function AutoCaptureCard() {
                   helperText={data.cronograma_file_name ? `Arquivo atual: ${data.cronograma_file_name}` : undefined}
                 />
               </div>
-              <Input
-                label="Criar tarefas com quantos dias de antecedência"
-                type="number"
-                min={1}
-                max={120}
-                value={draft.cronograma_horizon_days}
-                onChange={(e) => set("cronograma_horizon_days", Number(e.target.value))}
-                helperText="7 = o mesmo horizonte do boletim diário"
-              />
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <label htmlFor="cronograma-horizon" className="text-xs font-medium text-[var(--text-secondary)]">
+                  Quando criar as tarefas
+                </label>
+                <select
+                  id="cronograma-horizon"
+                  value={draft.cronograma_horizon_days}
+                  onChange={(e) => set("cronograma_horizon_days", Number(e.target.value))}
+                  className="min-h-11 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm"
+                >
+                  <option value={0}>Assim que o cronograma for publicado ou retificado (todas as etapas futuras)</option>
+                  <option value={7}>Só 7 dias antes da etapa (como o boletim diário)</option>
+                  <option value={15}>Só 15 dias antes da etapa</option>
+                  <option value={30}>Só 30 dias antes da etapa</option>
+                </select>
+              </div>
             </SourceRow>
           )}
 

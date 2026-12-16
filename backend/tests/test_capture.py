@@ -526,7 +526,8 @@ async def test_cronogramas_become_projects_and_follow_retifications(
     tokens = await _connected(client)
     res = await client.put(
         "/api/v1/capture/settings",
-        json={"cronograma_file": f"https://drive.google.com/file/d/{CRONO_ID}/view?usp=drivesdk", "cronograma_enabled": True},
+        json={"cronograma_file": f"https://drive.google.com/file/d/{CRONO_ID}/view?usp=drivesdk", "cronograma_enabled": True,
+              "cronograma_horizon_days": 7},
         headers=_h(tokens),
     )
     assert res.status_code == 200, res.text
@@ -618,3 +619,36 @@ async def test_cronograma_push_and_single_owner(client: AsyncClient, db_session:
     other_conn.cronograma_file_id = CRONO_ID
     with pytest.raises(Exception, match="já são capturados"):
         await svc.update(CaptureSettingsIn(cronograma_enabled=True))
+
+
+@pytest.mark.asyncio
+async def test_new_schedule_creates_every_future_stage_by_default(
+    client: AsyncClient, db_session: AsyncSession, fake_google, monkeypatch
+) -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.services.capture import cronograma
+
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    fake_google.files[CRONO_ID] = {"id": CRONO_ID, "name": "cronogramas.json", "mimeType": "application/json",
+                                   "modifiedTime": "v1"}
+    fake_google.media[CRONO_ID] = _cronograma(today)
+    tokens = await _connected(client)
+    status = (await client.get("/api/v1/capture", headers=_h(tokens))).json()
+    assert status["cronograma_horizon_days"] == 0  # default: as soon as the schedule is published
+
+    monkeypatch.setattr(cronograma, "MAX_TASKS_PER_SYNC", 3)  # a big first import is split across syncs
+    res = await client.put("/api/v1/capture/settings", json={"cronograma_file": CRONO_ID, "cronograma_enabled": True},
+                           headers=_h(tokens))
+    assert res.status_code == 200, res.text
+    titles = {t.title for t in (await db_session.execute(select(Task))).scalars()}
+    assert len(titles) == 3
+    conn = await _conn(db_session)
+    await cronograma.sync_cronograma(db_session, conn, google.GoogleApi("x"), get_settings(), budget=3)
+    titles = {t.title for t in (await db_session.execute(select(Task))).scalars()}
+    assert "ALECE · Resultado final" in titles  # 20 days ahead: created right away
+    assert "ALECE · Publicação do edital de abertura" not in titles  # already over
+    assert len(titles) == 5
+    before = fake_google.downloads
+    await cronograma.sync_cronograma(db_session, conn, google.GoogleApi("x"), get_settings())
+    assert fake_google.downloads == before  # finished: nothing pending, same file version
