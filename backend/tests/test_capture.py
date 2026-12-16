@@ -148,6 +148,7 @@ async def _connected(client: AsyncClient, email: str = "cap@pulse.dev") -> dict:
     assert res.status_code == 200, res.text
     q = parse_qs(urlparse(res.json()["url"]).query)
     assert "https://www.googleapis.com/auth/gmail.readonly" in q["scope"][0] and q["access_type"] == ["offline"]
+    assert q["prompt"] == ["select_account consent"] and "login_hint" not in q  # lets the person pick any account
     cb_url, params = "/api/v1/capture/google/callback", {"code": "c0de", "state": q["state"][0]}
     # Without the PULSE session of the same person, the consent is refused (link forwarding attack).
     anonymous = await client.get(cb_url, params=params)

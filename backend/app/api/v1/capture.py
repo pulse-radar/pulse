@@ -40,7 +40,7 @@ async def capture_status(
 async def google_connect(
     auth: AuthContext = Depends(get_current_auth), session: AsyncSession = Depends(get_db_session)
 ) -> ConnectOut:
-    return ConnectOut(url=_svc(auth, session).connect_url(auth.user.email))
+    return ConnectOut(url=_svc(auth, session).connect_url(None))
 
 
 def _browser_matches_state(request: Request, state: str) -> bool:

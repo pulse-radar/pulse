@@ -80,7 +80,9 @@ def authorization_url(client_id: str, redirect_uri: str, state: str, login_hint:
         "response_type": "code",
         "scope": " ".join(SCOPES),
         "access_type": "offline",
-        "prompt": "consent",  # always returns a refresh token
+        # Always show the account chooser (the Google account may differ from the PULSE login)
+        # and the consent screen (which is what returns a refresh token).
+        "prompt": "select_account consent",
         "include_granted_scopes": "true",
         "state": state,
     }
